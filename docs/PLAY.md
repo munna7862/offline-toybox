@@ -7,6 +7,8 @@ Download or clone the repository and keep its folders together. Open `index.html
 3. **Send whisper** prints all the comic frames and the actual headlines. **Step** starts with one frame, and the comic's previous/next controls let you inspect its changes at your own pace. A wrong headline is still a comic; edit the seating and try again.
 4. **Undo seating** restores the previous seating. **Clear benches** starts a blank plan. On the fifth street, the shared bench changes what both lanes hear; each branch then gets its own headline.
 
-Cleared badges last for the current page session only. All five streets can be tried in any order. No data is saved or sent.
+The final two streets have two shared benches. **Get a clue** asks a question about the rules. **Show one seat** checks your current placements and suggests a required seat or one possible move. If no completion fits, it asks you to reconsider a placement. Editing or switching streets hides the hint.
+
+All seven streets can be tried in any order. When available, browser storage remembers cleared badges and the last street under `whisper-lane.progress.v1`. Benches, hint state and undo history start fresh. Storage for local files varies by browser and file location. When blocked, badges last for this session. Nothing is sent.
 
 For development, use Node.js 22 or 24 and run `node --test`. See the [engine contract](ENGINE.md) for the deterministic rules and level format.

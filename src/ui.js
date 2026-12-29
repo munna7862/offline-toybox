@@ -19,6 +19,61 @@
   let visibleFrames = 0;
   const cleared = new Set();
 
+  const storageKey = 'whisper-lane.progress.v1';
+  function readProgress() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (Array.isArray(saved?.cleared)) {
+        for (const level of levels) if (saved.cleared.includes(level.id)) cleared.add(level.id);
+        return Math.max(0, levels.findIndex(level => level.id === saved.last));
+      }
+    } catch { /* Bad data or unavailable storage. Start fresh. */ }
+    return 0;
+  }
+
+  function save() {
+    readProgress(); // Keep badges another tab has already written.
+    const message = cleared.size + ' of ' + levels.length + ' streets cleared. ';
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ last: current().id, cleared: [...cleared] }));
+      $('progress').textContent = message + 'Badges and last street saved in this browser.';
+    } catch {
+      $('progress').textContent = message + 'Storage unavailable. Badges last this session.';
+    }
+  }
+
+  const hints = globalThis.WhisperHints;
+  $('hint').hidden = !hints;
+  $('hint').addEventListener('click', () => {
+    if (showingSeat) return hideHint();
+    if (!$('clue').textContent) {
+      $('clue').textContent = hints.clue(current().id);
+      $('hint').textContent = 'Show one seat';
+      return;
+    }
+    const lanes = [plan.shared, ...plan.branches];
+    const hint = hints.suggest(current().id, lanes.flat());
+    let text;
+    if (hint.kind === 'conflict') text = 'No solution keeps every seated villager here. Try Undo or move someone.';
+    else if (hint.kind === 'ready') text = 'Ready to send. Try the whisper!';
+    else {
+      let bench = hint.index;
+      let i = 0;
+      while (bench >= lanes[i].length) bench -= lanes[i++].length;
+      text = (hint.kind === 'required' ? 'Needed with this seating: ' : 'One option: ') +
+        Q.byId[hint.card].villager + ' at ' + seatName(i === 0 ? 'shared' : i - 1, bench) + '.';
+    }
+    $('clue').textContent = text;
+    $('hint').textContent = 'Hide hint';
+    showingSeat = true;
+  });
+  let showingSeat = false;
+  function hideHint() {
+    showingSeat = false;
+    $('hint').textContent = 'Get a clue';
+    $('clue').textContent = '';
+  }
+
   function element(tag, cls, text) {
     const el = document.createElement(tag);
     if (cls) el.className = cls;
@@ -65,6 +120,7 @@
     if (history.length > 100) history.shift();
   }
   function clearComic() {
+    hideHint();
     result = null;
     visibleFrames = 0;
   }
@@ -210,6 +266,7 @@
   }
   function loadStreet(i, focusHeading) {
     levelIndex = i;
+    save();
     plan = E.emptyPlan(current());
     selected = null;
     history = [];
@@ -230,6 +287,7 @@
     visibleFrames = Math.min(result.steps.length, Math.max(0, n));
     if (result.won && visibleFrames === result.steps.length) {
       cleared.add(current().id);
+      save();
       renderStreets();
     }
     renderComic();
@@ -284,5 +342,5 @@
     render();
     announce(name + ' returned to the square.');
   });
-  loadStreet(0, false);
+  loadStreet(readProgress(), false);
 })();

@@ -1,5 +1,5 @@
 /*
- * Whisper Lane: the five streets.
+ * Whisper Lane: the seven streets.
  * Classic script: sets globalThis.WhisperLevels in the browser, module.exports in Node.
  * Schema: docs/ENGINE.md. Every street is proven solvable by test/levels.test.js.
  */
@@ -53,6 +53,30 @@
       branches: [
         { crier: 'The north crier', target: 'THE DUCK RODE A BOAT AGAIN', benches: 2 },
         { crier: 'The south crier', target: 'A DUCK TOWED THE GOAT', benches: 2 }
+      ]
+    },
+    {
+      id: 'harbour',
+      title: 'The Bread Regatta',
+      intro: 'A picnic blew overboard. Both reporters agree on how the rescue happened, but who caught what?',
+      start: 'THE MAYOR LOST THE BREAD',
+      cards: ['ilse', 'bram', 'juno', 'mo', 'pip', 'hal'],
+      shared: 2,
+      branches: [
+        { crier: 'The pier crier', target: 'THE MARE NETTED THE SHED', benches: 2 },
+        { crier: 'The deck crier', target: 'BREAD NETTED THE MAYOR', benches: 2 }
+      ]
+    },
+    {
+      id: 'crown',
+      title: 'The Missing Crown',
+      intro: 'The royal bulletin starts with a date. Neither reporter has room for it, and now the goat is taking credit.',
+      start: 'TODAY THE KING LOST A GOAT',
+      cards: ['hal', 'juno', 'pip', 'bram', 'mo', 'ilse', 'tomas'],
+      shared: 2,
+      branches: [
+        { crier: 'The palace crier', target: 'THE GOAT LOST A SWING', benches: 2 },
+        { crier: 'The canal crier', target: 'THE GOAT NETTED A KING', benches: 2 }
       ]
     }
   ];

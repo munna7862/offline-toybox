@@ -9,13 +9,13 @@ A DUKE  →  Grandma Ilse: "A DUCK"  →  Bram the baker: "A TRUCK"   ✓
 A DUKE  →  Bram the baker: no rhyme  →  Grandma Ilse: "A DUCK"    ✗
 ```
 
-The last street forks: one whisper, two criers, two different headlines, and whoever you seat before the fork is heard by both.
+The last three streets fork: one whisper, two criers, two different headlines, and whoever you seat before the fork is heard by both.
 
 ## Play
 
 Download or clone the repository, keep its folders together, and open `index.html` in a modern browser (CI plays it through in headless Chromium on every change). It runs from your own disk with no network, no install, no account and no sound.
 
-Pick a villager in the square, then a bench (mouse, touch, or Tab and Enter). Press **Send whisper** to print the whole comic, or **Step** to watch it bench by bench. Match every crier's headline exactly. Undo and Clear benches are always there, and there's no timer. The full guide is in [`docs/PLAY.md`](docs/PLAY.md).
+Pick a villager in the square, then a bench (mouse, touch, or Tab and Enter). Press **Send whisper** to print the whole comic, or **Step** to watch it bench by bench. Match every crier's headline exactly. Undo and Clear benches are always there, and there's no timer. Ask for a clue, then optionally reveal one seat. Cleared badges and your last street are saved locally when storage is available. The full guide is in [`docs/PLAY.md`](docs/PLAY.md).
 
 ## How it's built
 
@@ -23,7 +23,7 @@ Pick a villager in the square, then a bench (mouse, touch, or Tab and Enter). Pr
 - `index.html`, `src/ui.js`, `styles.css`: the village newspaper you play in
 - `src/quirks.js`: the villagers and their rules
 - `src/engine.js`: the pure, deterministic rumor engine
-- `levels/levels.js`: the five streets
+- `levels/levels.js`: the seven streets
 - `tools/solve.js`: an offline solver that proves every street can be won
 - `tools/browser-smoke.cjs`: a development-only playthrough in headless Chromium, run in CI
 - The engine and data format are documented in [`docs/ENGINE.md`](docs/ENGINE.md).

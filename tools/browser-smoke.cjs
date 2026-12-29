@@ -58,7 +58,19 @@ async function main() {
   try {
     const desktop = await setup(browser);
     const { page } = desktop;
+    const stale = await desktop.ctx.newPage();
+    await stale.goto(entry);
+    const hint = page.locator('#clue');
+    assert.equal(await hint.textContent(), '');
+    await keyboard(exactButton(page, 'Get a clue'));
+    assert.doesNotMatch(await hint.textContent(), /Ilse|Bram/);
+    await keyboard(exactButton(page, 'Show one seat'));
+    assert.match(await hint.textContent(), /Grandma Ilse at Main lane, bench 1/);
     await seat(page, 'bram', 'Main lane', 0);
+    assert.equal(await hint.textContent(), '');
+    await keyboard(exactButton(page, 'Get a clue'));
+    await keyboard(exactButton(page, 'Show one seat'));
+    assert.match(await hint.textContent(), /No solution/);
     await seat(page, 'ilse', 'Main lane', 1);
     await keyboard(exactButton(page, 'Send whisper'));
     assert.equal(await page.locator('#edition .print').innerText(), 'A DUCK');
@@ -102,10 +114,28 @@ async function main() {
       }
       await keyboard(exactButton(page, 'Send whisper'));
       await expectHeadlines(page, l);
+      await selectStreet(page, i);
+      await expectHeadlines(page, l);
     }
+    await selectStreet(stale, 6);
+    await stale.close();
+    await page.reload();
+    assert.equal(await page.locator('#street-title').innerText(), levels[6].title);
+    assert.equal(await page.locator('.street[aria-label$="cleared"]').count(), 7);
+    await page.evaluate(() => localStorage.setItem('whisper-lane.progress.v1', '{'));
+    await page.reload();
+    assert.equal(await page.locator('#street-title').innerText(), levels[0].title);
+    assert.equal(await page.locator('.street[aria-label$="cleared"]').count(), 0);
+    await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+      get() { throw new Error('blocked'); }
+    }));
+    await page.reload();
+    assert.match(await page.locator('#progress').textContent(), /unavailable/);
     // Re-selecting the current street intentionally preserves its solved seating.
     await selectStreet(page, 4);
-    await expectHeadlines(page, levels[4]);
+    await seat(page, 'ilse', 'Shared lane', 0);
+    await selectStreet(page, 4);
+    await bench(page, 'Shared lane', 0, cardName('ilse')).waitFor();
     await keyboard(exactButton(page, 'Clear benches'));
     assert.equal(await page.locator('#edition').isVisible(), false);
     await seat(page, 'bram', 'Shared lane', 0);
@@ -127,9 +157,14 @@ async function main() {
     await expectHeadlines(mobile.page, levels[0]);
     assert.equal(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
       '360 px layout has no horizontal viewport overflow');
+    await mobile.page.locator('.street').last().tap();
+    await exactButton(mobile.page, 'Get a clue').tap();
+    await exactButton(mobile.page, 'Show one seat').tap();
+    assert.match(await mobile.page.locator('#clue').textContent(), /Shared lane, bench 1/);
+    assert(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assertLocal(mobile);
     await mobile.ctx.close();
-    console.log('Whisper Lane file:// smoke: keyboard, touch, all five street wins, failure comic, stepping, undo, fork, and zero network requests passed.');
+    console.log('Whisper Lane file:// smoke: keyboard, touch, all seven street wins, failure comic, stepping, undo, fork, and zero network requests passed.');
   } finally {
     await browser.close();
   }

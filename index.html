@@ -10,6 +10,7 @@
 <script defer src="src/quirks.js"></script>
 <script defer src="src/engine.js"></script>
 <script defer src="levels/levels.js"></script>
+<script defer src="src/hints.js"></script>
 <script defer src="src/ui.js"></script>
 </head>
 <body>
@@ -51,7 +52,10 @@
         <button id="step" type="button">Step</button>
         <button id="undo" type="button" disabled>Undo seating</button>
         <button id="reset" type="button" disabled>Clear benches</button>
+        <button id="hint" type="button">Get a clue</button>
       </div>
+      <p id="clue" role="status" aria-atomic="true"></p>
+      <small id="progress"></small>
     </section>
     <section class="paper village" aria-labelledby="cards-title">
       <span class="kicker">The cast</span><h2 id="cards-title">Village square</h2>

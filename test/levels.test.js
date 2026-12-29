@@ -6,8 +6,8 @@ const Q = require('../src/quirks');
 const levels = require('../levels/levels');
 const { solve } = require('../tools/solve');
 
-test('there are five streets with unique ids', () => {
-  assert.equal(levels.length, 5);
+test('there are seven streets with unique ids', () => {
+  assert.equal(levels.length, 7);
   assert.equal(new Set(levels.map((l) => l.id)).size, levels.length);
 });
 
@@ -64,7 +64,7 @@ test('tea garden: Bram before Juno, Nell after Juno', () => {
   assert.equal(E.text(E.run(l, { shared: [], branches: [['juno', 'bram', 'wren', 'nell']] }).headlines[0]), 'THE CAKE STOLE A VERY SMALL HAT AGAIN');
 });
 
-test('finale: Ilse belongs before the fork, Bram does not', () => {
+test('first fork: Ilse belongs before the fork, Bram does not', () => {
   const l = byId['two-headlines'];
   const win = E.run(l, { shared: ['ilse'], branches: [['bram', 'nell'], ['bea', 'hal']] });
   assert.equal(win.won, true);
@@ -72,4 +72,29 @@ test('finale: Ilse belongs before the fork, Bram does not', () => {
   assert.deepEqual(shared.solved, [true, false]);
   assert.equal(E.text(shared.headlines[1]), 'A DUKE TOWED THE BOAT');
   for (const plan of solve(l).solutions) assert.deepEqual(plan.shared, ['ilse']);
+});
+
+const hints = require('../src/hints');
+const { benchSlots, seatings } = require('../tools/solve');
+levels.forEach((level, i) => {
+  test(level.id + ': precise hints for every partial seating', () => {
+    const slots = benchSlots(level);
+    const result = solve(level);
+    assert.equal(result.fewestVillagers, slots.length);
+    const rows = result.solutions.map(p => p.shared.concat(...p.branches));
+    assert.equal(rows.length, [1, 3, 2, 4, 2, 1, 1][i]);
+    assert.deepEqual(hints.entries[level.id][1].slice().sort(), rows.map(r => r.join(' ')).sort());
+    for (const seats of seatings(slots, level.cards)) {
+      const matches = rows.filter(r => r.every((c, j) => !seats[j] || seats[j] === c));
+      const hint = hints.suggest(level.id, seats);
+      if (!matches.length) assert.equal(hint.kind, 'conflict');
+      else if (!seats.includes(null)) assert.equal(hint.kind, 'ready');
+      else {
+        assert.equal(seats[hint.index], null);
+        const count = matches.filter(r => r[hint.index] === hint.card).length;
+        assert.ok(count > 0);
+        assert.equal(hint.kind, count === matches.length ? 'required' : 'possible');
+      }
+    }
+  });
 });

@@ -77,7 +77,7 @@ function solve(level) {
   };
 }
 
-module.exports = { solve, key };
+module.exports = { solve, key, benchSlots, seatings };
 
 if (require.main === module) {
   const levels = require(path.join(__dirname, '..', 'levels', 'levels'));
