@@ -15,7 +15,7 @@ The last three streets fork: one whisper, two criers, two different headlines, a
 
 Download or clone the repository, keep its folders together, and open `index.html` in a modern browser (CI plays it through in headless Chromium on every change). It runs from your own disk with no network, no install, no account and no sound.
 
-Pick a villager in the square, then a bench (mouse, touch, or Tab and Enter). Press **Send whisper** to print the whole comic, or **Step** to watch it bench by bench. Match every crier's headline exactly. Undo and Clear benches are always there, and there's no timer. Ask for a clue, then optionally reveal one seat. Cleared badges and your last street are saved locally when storage is available. The full guide is in [`docs/PLAY.md`](docs/PLAY.md).
+Pick a villager in the square, then a bench (mouse, touch, or Tab and Enter). Press **Send whisper** to print the whole comic, or **Step** to watch it bench by bench. Match every crier's headline exactly. Undo and Clear benches are always there, and there's no timer. Ask for a clue, then optionally reveal one seat. Cleared badges and your last street are saved locally when storage is available. Use the seating draft controls to explicitly save, resume or forget one draft per street. The full guide is in [`docs/PLAY.md`](docs/PLAY.md).
 
 ## How it's built
 

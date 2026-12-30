@@ -11,6 +11,7 @@
 <script defer src="src/engine.js"></script>
 <script defer src="levels/levels.js"></script>
 <script defer src="src/hints.js"></script>
+<script defer src="src/drafts.js"></script>
 <script defer src="src/ui.js"></script>
 </head>
 <body>
@@ -56,6 +57,17 @@
       </div>
       <p id="clue" role="status" aria-atomic="true"></p>
       <small id="progress"></small>
+      <section class="drafts" aria-labelledby="draft-title">
+        <h3 id="draft-title">Seating draft</h3>
+        <p class="hint" id="draft-hint">Save only this street's benches in this browser. Resume a draft whenever you want; nothing is saved automatically.</p>
+        <div class="actions">
+          <button id="draft-save" type="button" aria-describedby="draft-hint draft-status">Save seating draft</button>
+          <button id="draft-resume" type="button" aria-describedby="draft-hint draft-status">Resume saved draft</button>
+          <button id="draft-forget" type="button" aria-describedby="draft-hint draft-status">Forget saved draft</button>
+          <button id="draft-cancel" type="button" hidden>Cancel draft action</button>
+        </div>
+        <p class="hint" id="draft-status" role="status" aria-live="polite" aria-atomic="true"></p>
+      </section>
     </section>
     <section class="paper village" aria-labelledby="cards-title">
       <span class="kicker">The cast</span><h2 id="cards-title">Village square</h2>

@@ -6,6 +6,7 @@ const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
 const levels = require('../levels/levels');
 const quirks = require('../src/quirks');
+const drafts = require('../src/drafts');
 const { solve } = require('./solve');
 
 const entry = pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
@@ -52,6 +53,162 @@ function assertLocal(session) {
   assert.deepEqual(session.errors, [], 'no uncaught browser errors');
   assert.deepEqual(session.network, [], 'no network requests while playing');
 }
+async function draftSmoke(browser) {
+  const session = await setup(browser);
+  const { page } = session;
+  const key = drafts.key(levels[0]);
+  const marketKey = drafts.key(levels[1]);
+  const stored = (p, k = key) => p.evaluate(k => localStorage.getItem(k), k);
+  const click = (p, name) => keyboard(exactButton(p, name));
+  const status = p => p.locator('#draft-status').textContent();
+  const expectSlot = async (p, first, second = null) => {
+    const raw = await stored(p);
+    const decoded = drafts.decode(levels[0], raw);
+    assert.equal(decoded.kind, 'valid');
+    assert.deepEqual(decoded.plan.branches[0], [first, second]);
+  };
+
+  await seat(page, 'ilse', 'Main lane', 0);
+  assert.equal(await stored(page), null, 'seating never autosaves');
+  await click(page, 'Save seating draft');
+  await expectSlot(page, 'ilse');
+  assert.equal(await page.locator('.street[aria-label$="cleared"]').count(), 0);
+  await seat(page, 'bram', 'Main lane', 1);
+  await click(page, 'Step');
+  assert.equal(await page.locator('#frames li').count(), 1);
+  await click(page, 'Get a clue');
+  await click(page, 'Resume saved draft');
+  await bench(page, 'Main lane', 1).waitFor();
+  assert.equal(await page.locator('#frames li').count(), 0);
+  assert.equal(await page.locator('#clue').textContent(), '');
+  assert.equal(await page.locator('.street[aria-label$="cleared"]').count(), 0);
+  await click(page, 'Undo seating');
+  await bench(page, 'Main lane', 1, cardName('bram')).waitFor();
+  await expectSlot(page, 'ilse');
+
+  await page.reload();
+  await bench(page, 'Main lane', 0).waitFor();
+  await click(page, 'Resume saved draft');
+  await bench(page, 'Main lane', 0, cardName('ilse')).waitFor();
+  await selectStreet(page, 1);
+  await seat(page, 'pip', 'Main lane', 0);
+  await click(page, 'Save seating draft');
+  assert.equal(drafts.decode(levels[1], await stored(page, marketKey)).plan.branches[0][0], 'pip');
+  await selectStreet(page, 0);
+  await bench(page, 'Main lane', 0).waitFor();
+  await click(page, 'Resume saved draft');
+
+  // Two tabs: first replacement and a second replacement between the stale
+  // tab's confirmation clicks must both preserve the newer saved value.
+  const stale = await session.ctx.newPage();
+  const staleErrors = [];
+  const staleNetwork = [];
+  stale.on('pageerror', e => staleErrors.push(e.message));
+  stale.on('request', r => { if (/^(https?|wss?):/i.test(r.url())) staleNetwork.push(r.url()); });
+  await stale.goto(entry);
+  await click(stale, 'Resume saved draft');
+  await seat(stale, 'bram', 'Main lane', 1);
+  await seat(page, 'bram', 'Main lane', 1);
+  await click(page, 'Replace saved draft');
+  assert.match(await status(page), /Confirm replacing/);
+  await click(page, 'Confirm draft replacement');
+  await expectSlot(page, 'ilse', 'bram');
+  await click(stale, 'Replace saved draft');
+  assert.match(await status(stale), /changed since this tab last checked/);
+  await click(stale, 'Replace saved draft');
+  assert.match(await status(stale), /Confirm replacing/);
+  await click(page, 'Clear benches');
+  await seat(page, 'bram', 'Main lane', 0);
+  await click(page, 'Replace saved draft');
+  await click(page, 'Confirm draft replacement');
+  await click(stale, 'Confirm draft replacement');
+  assert.match(await status(stale), /changed since this tab last checked/);
+  await expectSlot(page, 'bram');
+  await click(stale, 'Resume saved draft');
+  await bench(stale, 'Main lane', 0, cardName('bram')).waitFor();
+  await bench(stale, 'Main lane', 1).waitFor();
+  await click(stale, 'Undo seating');
+  await bench(stale, 'Main lane', 0, cardName('ilse')).waitFor();
+  await bench(stale, 'Main lane', 1, cardName('bram')).waitFor();
+  await expectSlot(page, 'bram');
+
+  // A seating edit cancels a pending destructive action.
+  await click(stale, 'Replace saved draft');
+  await click(stale, 'Clear benches');
+  assert.match(await status(stale), /cancelled/);
+  assert.equal(await stale.locator('#draft-cancel').isVisible(), false);
+  await click(stale, 'Forget saved draft');
+  await click(stale, 'Cancel draft action');
+  assert.equal(await stale.evaluate(() => document.activeElement.id), 'draft-forget');
+  await expectSlot(page, 'bram');
+
+  // Forget is explicit and doesn't erase this or another street's live board,
+  // while a stale page cannot silently recreate a removed saved draft.
+  await click(page, 'Forget saved draft');
+  assert.notEqual(await stored(page), null);
+  await click(page, 'Confirm forgetting draft');
+  assert.equal(await stored(page), null);
+  await bench(page, 'Main lane', 0, cardName('bram')).waitFor();
+  assert.notEqual(await stored(page, marketKey), null);
+  await click(stale, 'Replace saved draft');
+  assert.match(await status(stale), /changed since this tab last checked/);
+  assert.equal(await stored(stale), null);
+  await stale.close();
+  assert.deepEqual(staleErrors, []);
+  assert.deepEqual(staleNetwork, []);
+
+  for (const invalid of ['{"version":2,"secret":"private-raw"}', 'x'.repeat(drafts.maxChars + 1)]) {
+    await page.evaluate(({key, invalid}) => localStorage.setItem(key, invalid), {key, invalid});
+    await page.reload();
+    await click(page, 'Resume saved draft');
+    assert.match(await status(page), /invalid or incompatible/);
+    assert.doesNotMatch(await page.locator('#draft-status').textContent(), /private-raw/);
+    await bench(page, 'Main lane', 0).waitFor();
+    await seat(page, 'ilse', 'Main lane', 0);
+    await click(page, 'Replace saved draft');
+    await click(page, 'Cancel draft action');
+    assert.equal(await stored(page), invalid);
+  }
+  await click(page, 'Replace saved draft');
+  await click(page, 'Confirm draft replacement');
+  await expectSlot(page, 'ilse');
+
+  await page.addInitScript(() => {
+    const originalSet = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (k.startsWith('whisper-lane.draft.')) throw new Error('quota');
+      return originalSet.call(this, k, v);
+    };
+    const originalRemove = Storage.prototype.removeItem;
+    Storage.prototype.removeItem = function (k) {
+      if (k.startsWith('whisper-lane.draft.')) throw new Error('blocked');
+      return originalRemove.call(this, k);
+    };
+  });
+  await page.reload();
+  await seat(page, 'bram', 'Main lane', 0);
+  await click(page, 'Replace saved draft');
+  await click(page, 'Confirm draft replacement');
+  assert.match(await status(page), /Unable to save/);
+  await expectSlot(page, 'ilse');
+  await click(page, 'Forget saved draft');
+  await click(page, 'Confirm forgetting draft');
+  assert.match(await status(page), /Unable to forget/);
+  await expectSlot(page, 'ilse');
+  await bench(page, 'Main lane', 0, cardName('bram')).waitFor();
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', {
+    get() { throw new Error('blocked'); }
+  }));
+  await page.reload();
+  await seat(page, 'ilse', 'Main lane', 0);
+  await click(page, 'Save seating draft');
+  assert.match(await status(page), /storage unavailable/);
+  await click(page, 'Resume saved draft');
+  await bench(page, 'Main lane', 0, cardName('ilse')).waitFor();
+  assertLocal(session);
+  await session.ctx.close();
+}
+
 async function main() {
   const executablePath = process.env.WHISPER_CHROMIUM_PATH || undefined;
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -150,11 +307,19 @@ async function main() {
     assertLocal(desktop);
     await desktop.ctx.close();
 
+    await draftSmoke(browser);
+
     const mobile = await setup(browser, true);
     await seat(mobile.page, 'ilse', 'Main lane', 0, true);
     await seat(mobile.page, 'bram', 'Main lane', 1, true);
+    await exactButton(mobile.page, 'Save seating draft').tap();
+    await exactButton(mobile.page, 'Clear benches').tap();
+    await exactButton(mobile.page, 'Resume saved draft').tap();
+    await bench(mobile.page, 'Main lane', 0, cardName('ilse')).waitFor();
     await exactButton(mobile.page, 'Send whisper').tap();
     await expectHeadlines(mobile.page, levels[0]);
+    const mobileDraft = await mobile.page.evaluate(k => localStorage.getItem(k), drafts.key(levels[0]));
+    assert.deepEqual(drafts.decode(levels[0], mobileDraft).plan.branches[0], ['ilse', 'bram']);
     assert.equal(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true,
       '360 px layout has no horizontal viewport overflow');
     await mobile.page.locator('.street').last().tap();
@@ -164,7 +329,7 @@ async function main() {
     assert(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assertLocal(mobile);
     await mobile.ctx.close();
-    console.log('Whisper Lane file:// smoke: keyboard, touch, all seven street wins, failure comic, stepping, undo, fork, and zero network requests passed.');
+    console.log('Whisper Lane file:// smoke: keyboard, touch, all seven street wins, failure comic, stepping, undo, fork, explicit drafts, stale tabs, storage failures, and zero network requests passed.');
   } finally {
     await browser.close();
   }

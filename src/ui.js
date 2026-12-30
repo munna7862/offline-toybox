@@ -4,10 +4,11 @@
   const E = globalThis.WhisperEngine;
   const Q = globalThis.WhisperQuirks;
   const levels = globalThis.WhisperLevels;
+  const drafts = globalThis.WhisperDrafts;
   const $ = (id) => document.getElementById(id);
-  if (!E || !Q || !Array.isArray(levels) || !levels.length) {
+  if (!E || !Q || !drafts || !Array.isArray(levels) || !levels.length) {
     $('intro').textContent = 'The village files are missing. Keep index.html, styles.css, src, and levels together, then reopen index.html.';
-    for (const id of ['run', 'step', 'undo', 'reset', 'return']) $(id).disabled = true;
+    for (const id of ['run', 'step', 'undo', 'reset', 'return', 'draft-save', 'draft-resume', 'draft-forget', 'draft-cancel']) $(id).disabled = true;
     return;
   }
 
@@ -18,6 +19,122 @@
   let result = null;
   let visibleFrames = 0;
   const cleared = new Set();
+
+  // Keep drafts independent of the badge/last-street record. A snapshot of
+  // the observed value protects against ordinary stale tabs; localStorage has
+  // no atomic compare-and-set, so simultaneous writes remain best effort.
+  let draftObserved;
+  let draftKind = 'unavailable';
+  let draftPending = null;
+
+  function draftMessage(message) {
+    $('draft-status').textContent = message;
+  }
+  function draftDescription(kind) {
+    if (kind === 'valid') return 'A seating draft is saved for this street.';
+    if (kind === 'invalid') return 'The saved draft is invalid or incompatible. Resume is not available; replace or forget it explicitly.';
+    if (kind === 'missing') return 'No saved draft for this street.';
+    return 'Draft storage unavailable. Your current seating is unchanged.';
+  }
+  function updateDraftControls() {
+    $('draft-save').textContent = draftPending === 'save' ? 'Confirm draft replacement' :
+      draftKind === 'valid' || draftKind === 'invalid' ? 'Replace saved draft' : 'Save seating draft';
+    $('draft-forget').textContent = draftPending === 'forget' ? 'Confirm forgetting draft' : 'Forget saved draft';
+    $('draft-cancel').hidden = !draftPending;
+  }
+  function readDraft() {
+    try {
+      const raw = localStorage.getItem(drafts.key(current()));
+      return { raw, ...drafts.decode(current(), raw) };
+    } catch {
+      return { raw: undefined, kind: 'unavailable' };
+    }
+  }
+  function observeDraft(state) {
+    draftObserved = state.raw;
+    draftKind = state.kind;
+    draftPending = null;
+    updateDraftControls();
+  }
+  function openDraft() {
+    observeDraft(readDraft());
+    draftMessage(draftDescription(draftKind));
+  }
+  function cancelDraft(message) {
+    if (!draftPending) return;
+    const oldAction = draftPending;
+    draftPending = null;
+    const restore = document.activeElement === $('draft-cancel');
+    updateDraftControls();
+    if (restore) $(oldAction === 'save' ? 'draft-save' : 'draft-forget').focus({ preventScroll: true });
+    draftMessage(message || 'Draft action cancelled. ' + draftDescription(draftKind));
+  }
+  function changeDraft(action) {
+    const state = readDraft();
+    if (state.kind === 'unavailable') {
+      observeDraft(state);
+      draftMessage(draftDescription(state.kind));
+      return;
+    }
+    if (state.raw !== draftObserved) {
+      // Never silently replace a draft that changed since this tab read it.
+      observeDraft(state);
+      draftMessage('The saved draft changed since this tab last checked. Nothing was changed. ' +
+        draftDescription(state.kind) + ' Resume the latest draft or choose your draft action again.');
+      return;
+    }
+    if (action === 'forget' && state.kind === 'missing') {
+      observeDraft(state);
+      draftMessage('No saved draft to forget.');
+      return;
+    }
+    // A stored draft (including an invalid record) requires confirmation for
+    // either destructive action. Recheck the raw value on the second click.
+    if (state.kind !== 'missing' && draftPending !== action) {
+      draftPending = action;
+      updateDraftControls();
+      draftMessage(action === 'save'
+        ? 'Confirm replacing the saved draft with the current benches, or cancel. The old draft will be overwritten.'
+        : 'Confirm forgetting the saved draft, or cancel. Your current benches will not change.');
+      return;
+    }
+    try {
+      const key = drafts.key(current());
+      if (action === 'save') {
+        const raw = drafts.encode(current(), plan);
+        localStorage.setItem(key, raw);
+        observeDraft({ raw, kind: 'valid' });
+        draftMessage('Seating draft saved in this browser.');
+      } else {
+        localStorage.removeItem(key);
+        observeDraft({ raw: null, kind: 'missing' });
+        draftMessage('Seating draft forgotten. Your current benches are unchanged.');
+      }
+    } catch {
+      // In-memory plan and old draft remain available when writing fails.
+      draftPending = null;
+      updateDraftControls();
+      draftMessage('Unable to ' + (action === 'save' ? 'save' : 'forget') + ' this draft. Your current benches are unchanged.');
+    }
+  }
+  $('draft-save').addEventListener('click', () => changeDraft('save'));
+  $('draft-forget').addEventListener('click', () => changeDraft('forget'));
+  $('draft-cancel').addEventListener('click', () => cancelDraft());
+  $('draft-resume').addEventListener('click', () => {
+    const state = readDraft();
+    observeDraft(state);
+    if (state.kind !== 'valid') {
+      draftMessage(draftDescription(state.kind));
+      return;
+    }
+    remember();
+    plan = state.plan;
+    selected = null;
+    clearComic();
+    render();
+    draftMessage('Saved seating resumed. Undo seating restores the previous benches.');
+    announce('Saved seating resumed. Undo seating restores your previous benches.');
+  });
 
   const storageKey = 'whisper-lane.progress.v1';
   function readProgress() {
@@ -120,6 +237,7 @@
     if (history.length > 100) history.shift();
   }
   function clearComic() {
+    cancelDraft('Seating changed. Draft action cancelled.');
     hideHint();
     result = null;
     visibleFrames = 0;
@@ -271,6 +389,7 @@
     selected = null;
     history = [];
     clearComic();
+    openDraft();
     $('chapter').textContent = 'Street ' + (i + 1) + ' of ' + levels.length;
     $('street-title').textContent = current().title;
     $('intro').textContent = current().intro;
