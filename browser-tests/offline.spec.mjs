@@ -125,6 +125,12 @@ test.describe('touch',()=>{
     for(const id of ['save','replay','forward'])await page.locator('#'+id).tap();
     await expect(page.locator('#saved-step')).toContainText('Step 1 of 4');
     await expect(page.locator('#evidence-count')).toContainText('4 observations');
+    await page.getByRole('button',{name:'Edit example 4',exact:true}).tap();
+    await expect(page.locator('#outcome-select')).toHaveValue('Sleeps');
+    await page.locator('#reveal-toggle').tap();
+    await page.locator('#reveal-choices button').last().tap();
+    await expect(page.locator('#reveal-text')).toBeFocused();
+    await expect(page.locator('#reveal-text')).not.toContainText('Sleeps');
     check.finish();
   });
 });
@@ -154,5 +160,55 @@ test('journal previews an inspected case without recording until submit',async({
   await expect(impact).toBeHidden();
   await page.locator('#undo').click();
   await expect(impact).toContainText('Row 3');
+  check.finish();
+});
+
+test('journal edit retains the actual label and resolving a conflict requires a choice',async({page,context})=>{
+  const check=await prepare({page,context});
+  const edit=page.getByRole('button',{name:'Edit example 4',exact:true});
+  await edit.press('Enter');
+  const picker=page.locator('#outcome-select'), submit=page.locator('#add-answer');
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveValue('Sleeps');
+  await expect(submit).toHaveAccessibleName('Replace label(s) for row 4');
+  await submit.press('Enter');
+  await expect(page.locator('#evidence-count')).toContainText('4 observations');
+  const w=structuredClone(SAMPLES[0].world);
+  w.outcome.values[1]='<img src=x>';
+  for(const entry of w.examples)if(entry.outcome==='Sleeps')entry.outcome=w.outcome.values[1];
+  w.examples.push({...w.examples[0],outcome:w.outcome.values[1]});
+  await page.locator('#edit-toggle').click();
+  await page.locator('#world-json').fill(JSON.stringify(w));
+  await page.locator('#apply-world').click();
+  await expect(page.locator('#terminal-heading')).toHaveText('Two observations collide');
+  await expect(picker).toHaveValue('');
+  await expect(submit).toBeDisabled();
+  await picker.selectOption('<img src=x>');
+  await submit.press('Enter');
+  await expect(picker).toHaveValue('<img src=x>');
+  await expect(page.locator('#evidence-count')).toContainText('4 observations');
+  expect(await page.locator('img').count()).toBe(0);
+  await page.getByRole('button',{name:'Remove all labels from row 1',exact:true}).press('Enter');
+  await expect(page.locator('#row-select')).toBeFocused();
+  await expect(submit).toHaveAccessibleName('Record for row 1');
+  await expect(page.locator('#evidence-count')).toContainText('3 observations');
+  check.finish();
+});
+
+test('keyboard handoff lands on a neutral prompt, then the verdict',async({page,context})=>{
+  const check=await prepare({page,context});
+  const prompt=page.locator('#reveal-text');
+  await page.locator('#reveal-toggle').press('Enter');
+  await expect(prompt).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(prompt).toBeFocused();
+  await expect(prompt).not.toContainText('Blooms');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  await expect(prompt).toBeFocused();
+  await expect(prompt).toContainText('You chose different worlds');
+  await expect(page.locator('#evidence-count')).toContainText('4 observations');
   check.finish();
 });

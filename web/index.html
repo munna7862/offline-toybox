@@ -32,7 +32,7 @@
       <div id="answer-buttons" class="answer-buttons"></div>
       <p class="helper">Your answer adds one new observation. You decide the outcome, not the tool.</p>
       <button type="button" id="reveal-toggle" class="quiet" aria-expanded="false" aria-controls="reveal-box">Play the two-person reveal</button>
-      <div class="reveal-box" id="reveal-box" hidden><p id="reveal-text"></p><div id="reveal-choices" class="answer-buttons"></div><button type="button" id="reveal-reset" class="quiet">Start reveal over</button><p class="helper">Pass the screen between two people. This hides choices in the interface, not from someone inspecting the device.</p></div>
+      <div class="reveal-box" id="reveal-box" hidden><p id="reveal-text" tabindex="-1"></p><div id="reveal-choices" class="answer-buttons"></div><button type="button" id="reveal-reset" class="quiet">Start reveal over</button><p class="helper">Pass the screen between two people. This hides choices in the interface, not from someone inspecting the device.</p></div>
     </section>
     <section id="terminal-panel" class="card terminal" aria-labelledby="terminal-heading" hidden><span class="eyebrow">02 / WHAT WE LEARNED</span><h2 id="terminal-heading" tabindex="-1"></h2><p id="terminal-description"></p><ul id="conflicts"></ul></section>
     <section id="worlds-panel" class="worlds" aria-labelledby="worlds-heading" hidden>
@@ -51,7 +51,7 @@
     <section class="card evidence" aria-labelledby="evidence-heading">
       <span class="eyebrow">04 / OBSERVATIONS</span><h2 id="evidence-heading">Your decision journal</h2>
       <p id="evidence-count" class="muted"></p><div class="table-wrap"><table id="evidence-table"><thead></thead><tbody></tbody></table></div>
-      <form id="add-form"><label for="row-select">Record another example</label><div class="record-row"><select id="row-select" aria-describedby="impact"></select><select id="outcome-select" aria-label="Observed outcome"></select><button type="submit" id="add-answer">Record</button></div><div id="impact" role="status" aria-atomic="true" hidden></div><p class="helper">Only a deliberate edit or explicit record changes the world.</p></form>
+      <form id="add-form"><label for="row-select">Record another example</label><div class="record-row"><select id="row-select" aria-describedby="impact"></select><select id="outcome-select" aria-describedby="outcome-guide" required aria-label="Observed outcome"></select><button type="submit" id="add-answer">Record</button></div><div id="impact" role="status" aria-atomic="true" hidden></div><p id="outcome-guide" class="helper">Only a deliberate edit or explicit record changes the world.</p></form>
       <details class="discovery">
         <summary>Save and replay a discovery</summary>
         <p>One local slot in this browser, up to 256 KiB. Saves the current world and observations in order, excluding two-person choices, drafts and undo history. Export JSON for a portable copy.</p>

@@ -60,7 +60,10 @@ function getKnown() {
   return map;
 }
 function editRow(row) {
-  $('row-select').value = String(row); rowChoice = row; updateAddButton(); $('outcome-select').focus();
+  $('row-select').value = String(row);
+  rowChoice = row;
+  selectOutcome();
+  $('outcome-select').focus();
 }
 function clearImpact() {
   $('impact').hidden = true;
@@ -82,12 +85,23 @@ function showImpact(row, known) {
     panel.append(node('p', label + ' → keep ' + fmt(keep) + ' · rule out ' + fmt(total - keep)));
   });
 }
+function selectOutcome() {
+  const known = getKnown().get(rowChoice);
+  const options = session.world.outcome.values.map(value => option(value, value));
+  if (known?.length > 1) options.unshift(option('Choose a label to keep…', ''));
+  $('outcome-select').replaceChildren(...options);
+  if (known?.length === 1) $('outcome-select').value = known[0];
+  updateAddButton();
+}
 function updateAddButton() {
   const known = getKnown().get(Number($('row-select').value));
   showImpact(Number($('row-select').value), known);
   $('add-answer').textContent = known ? 'Replace label(s)' : 'Record';
-  $('add-answer').setAttribute('aria-label', known ? 'Explicitly replace existing labels for selected row' : 'Record outcome for selected row');
-  $('add-form').querySelector('.helper').textContent = known ? 'This row is already labelled. Replace explicitly to keep only the selected outcome.' : 'Add the selected outcome as a new observation.';
+  $('add-answer').disabled = !$('outcome-select').value;
+  $('add-answer').setAttribute('aria-label', $('add-answer').textContent + ' for row ' + (rowChoice + 1));
+  $('add-form').querySelector('.helper').textContent = known?.length > 1
+    ? 'Conflicting labels. Choose one outcome, then replace both labels explicitly.'
+    : known ? 'This row is already labelled. Replace explicitly to keep only the selected outcome.' : 'Add the selected outcome as a new observation.';
 }
 function renderEvidence() {
   const world = session.world, known = getKnown();
@@ -103,7 +117,11 @@ function renderEvidence() {
     const label = node('td',outcome); if (known.get(row)?.length > 1) label.append(node('small',' (conflict)'));
     tr.append(label);
     const controls = node('td'); const actions = node('div',undefined,'row-actions');
-    actions.append(button('Edit',()=>editRow(row),'quiet',`Edit example ${row+1}`),button('Remove',()=>mutate(()=>session.clear(row)),'quiet',`Remove labels from example ${row+1}`)); controls.append(actions);tr.append(controls);body.append(tr);
+    actions.append(button('Edit',()=>editRow(row),'quiet',`Edit example ${row+1}`),button('Remove',()=>{
+      rowChoice = row;
+      mutate(()=>session.clear(row));
+      $('row-select').focus();
+    },'quiet',`Remove all labels from row ${row+1}`)); controls.append(actions);tr.append(controls);body.append(tr);
   }
   if (known.size === 0) { const tr=node('tr');const td=node('td','No observations yet. Add an outcome to begin.');td.colSpan=world.variables.length+2;tr.append(td);body.append(tr); }
   $('evidence-count').textContent = `${fmt(known.size)} of ${fmt(rows(world).length)} input rows labelled. ${fmt(world.examples.length)} observations stored.`;
@@ -111,7 +129,7 @@ function renderEvidence() {
   for (const {row,input} of all) $('row-select').append(option(`${row+1}. ${describeInput(input)}${known.has(row)?' — labelled':''}`,row));
   if (!all.some(r=>r.row===rowChoice)) rowChoice=all.find(r=>!known.has(r.row))?.row??0;
   $('row-select').value = String(rowChoice);
-  $('outcome-select').replaceChildren(...world.outcome.values.map(v=>option(v,v)));updateAddButton();
+  selectOutcome();
 }
 function renderWorld() {
   $('world-title').textContent = worldTitle();
@@ -128,6 +146,7 @@ function revealChoices(questionId) {
   if (reveal.step === 3) {
     const verdict = reveal.result;
     $('reveal-text').textContent=`Person 1: ${verdict.first}. Person 2: ${verdict.second}. ${verdict.agree?'You agreed.':'You chose different worlds!'} Neither answer has been recorded automatically.`;
+    $('reveal-text').focus();
     return;
   }
   $('reveal-text').textContent=reveal.step===1?'Person 1: choose your answer without showing Person 2.':'Pass the screen. Person 2: choose independently.';
@@ -135,6 +154,7 @@ function revealChoices(questionId) {
     if(result?.question?.row!==questionId)return;
     reveal.choose(value,session.world.outcome.values);revealChoices(questionId);
   }));
+  $('reveal-text').focus();
 }
 function formatDiff(data) {
   const list=$('diff-rows');list.replaceChildren();
@@ -235,8 +255,14 @@ $('sample').addEventListener('change',()=>{
   selectedSample=id;rowChoice=0;mutate(()=>session.replace(sample.world));renderWorld();
 });
 $('undo').addEventListener('click',()=>mutate(()=>{selectedSample='custom';return session.undo();},true));
-$('row-select').addEventListener('change',()=>{rowChoice=Number($('row-select').value);updateAddButton();});
-$('add-form').addEventListener('submit',event=>{event.preventDefault();const row=Number($('row-select').value),label=$('outcome-select').value;mutate(()=>session.label(row,label,getKnown().has(row)),true);});
+$('row-select').addEventListener('change',()=>{rowChoice=Number($('row-select').value);selectOutcome();});
+$('outcome-select').addEventListener('change',updateAddButton);
+$('add-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const row=Number($('row-select').value),label=$('outcome-select').value;
+  if (!session.world.outcome.values.includes(label)) return;
+  mutate(()=>session.label(row,label,getKnown().has(row)),true);
+});
 $('literal-limit').addEventListener('change',()=>mutate(()=>session.replace({...session.world,settings:{maxLiterals:Number($('literal-limit').value)}}),true));
 $('reveal-toggle').addEventListener('click',()=>{
   if(!result?.question)return;
@@ -302,7 +328,7 @@ $('inspect-journal').addEventListener('click', () => {
   if (!result?.question) return;
   rowChoice = Number($('why-row').value);
   $('row-select').value = String(rowChoice);
-  updateAddButton();
+  selectOutcome();
   $('row-select').focus();
 });
 $('why-row').addEventListener('change', () => { if (result?.question) explain(result); });
