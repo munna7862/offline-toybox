@@ -19,3 +19,7 @@
 #storage{color:var(--gold);margin-bottom:0}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 @media(max-width:780px){.collection{grid-template-columns:minmax(0,1fr)}.collection .row{align-items:stretch}.collection button{min-height:44px}}
+
+#sky-recovery{border-color:var(--gold);margin-bottom:1rem}
+#sky-recovery[hidden]{display:none}
+#sky-recovery .row{flex-wrap:wrap}

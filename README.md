@@ -23,6 +23,12 @@ The audio is synthesized from sine/triangle oscillators with short envelopes, no
 
 **Export JSON** and **Import JSON** still handle a single version 1 sky (30,000 bytes). **Export Nightbook** backs up the library and arrangement together (version 1, 128 KiB limit). It excludes the active editor sky unless saved as a copy. Nightbook import validates all entries before asking to replace the collection. Both local saves are browser-specific. Export before moving the HTML or clearing storage. If storage is blocked, edits remain available in the current tab. A damaged stored file cannot be recovered by exporting the fallback.
 
+### If the editor pauses autosave
+
+Opening an unreadable or newer-format save, a storage failure, or another tab changing or deleting the stored sky pauses editor autosave. You can keep editing in memory. Before closing the tab, **Export JSON** to keep that work. **Open stored sky** validates the current stored copy before replacing the editor and is undoable. **Save this editor instead** explicitly overwrites storage after confirmation. Each successful choice resumes autosave. An edit or undo after recovery also writes to storage.
+
+Each write checks the last observed copy. Browser storage does not provide an atomic compare-and-swap, so truly simultaneous writes may still race. Avoid editing the same file in two tabs. Nightbook keeps its own storage and backup controls.
+
 ## Engineering
 
 `src/core.js` is the pure composition model. `src/app.js` is the browser controller and sound engine. `src/style.css` and `src/index.html` define the interface. The build embeds everything into a single portable HTML file and makes no network requests.

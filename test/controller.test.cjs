@@ -8,7 +8,7 @@ class Node {
  setAttribute(k,v){this.attrs[k]=v;}addEventListener(k,fn){this.events[k]=fn;}
  focus(){this.events.focus?.();}click(){return this.onclick?.()??this.events.click?.();}
 }
-function setup(saved){
+function setup(saved,confirm=()=>false){
  const nodes=new Map(),storage=new Map(saved?[["afterglow-atlas-v1",saved]]:[]);
  const get=id=>{if(!nodes.has(id))nodes.set(id,new Node());return nodes.get(id);};
  for(const [id,value] of Object.entries({volume:"40",x:"1",y:"5",size:"2",preset:"First light"}))get(id).value=value;
@@ -16,7 +16,7 @@ function setup(saved){
  const gain=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
  class Audio {constructor(){this.state="running";this.currentTime=0;this.destination={};}createGain(){return {gain:gain(),connect(){},disconnect(){}};}createOscillator(){oscillators++;return {frequency:{},connect(){},disconnect(){},start(){},stop(){stops++;}};}async resume(){}}
  const document={hidden:false,getElementById:get,createElement:t=>new Node(t),createElementNS:(_,t)=>new Node(t),addEventListener:(event,fn)=>docEvents[event]=fn};
- const env={TextDecoder,window:{Atlas:A,AudioContext:Audio},document,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout(){},Blob,URL};
+ const env={TextDecoder,window:{confirm,Atlas:A,AudioContext:Audio},document,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout(){},Blob,URL};
  vm.runInNewContext(fs.readFileSync("src/app.js","utf8"),env);
  return {get,storage,document,docEvents,timers,counts:()=>({oscillators,stops}),song:()=>JSON.parse(storage.get("afterglow-atlas-v1"))};
 }
@@ -84,4 +84,45 @@ test("pending file reads lose to a later edit",async()=>{
  const pending=g("file").onchange();g("blank").click();
  finish(Buffer.from(JSON.stringify(A.seeded("test"))));await pending;
  assert.equal(t.song().stars.length,0);
+});
+
+test("invalid or future saves remain intact during edits",()=>{
+ for(const raw of ["{",'{"version":2}',""]){
+   const t=setup(raw),g=t.get;
+   if(raw==="")t.storage.set("afterglow-atlas-v1",raw);
+   g("blank").click();
+   assert.equal(t.storage.get("afterglow-atlas-v1"),raw);
+   assert.equal(g("sky-recovery").hidden,false);
+   g("use-stored").click();
+   assert.match(g("sky-warning").textContent,/invalid/);
+   assert.equal(t.storage.get("afterglow-atlas-v1"),raw);
+ }
+});
+test("stale writes and external deletions pause autosave, including on undo",()=>{
+ const key="afterglow-atlas-v1",t=setup(),g=t.get;
+ g("blank").click();
+ const other=JSON.stringify(A.seeded("test"));
+ t.storage.set(key,other);g("grid").children[0].click();
+ assert.equal(t.storage.get(key),other);
+ t.storage.delete(key);g("undo").click();assert(!t.storage.has(key));
+ g("use-stored").click();
+ assert.match(g("sky-warning").textContent,/No stored/);
+});
+
+test("confirmed recovery invalidates older import reads",async()=>{
+ const t=setup("{",()=>true),g=t.get;
+ g("blank").click();
+ let finish;
+ g("file").files=[{size:100,arrayBuffer:()=>new Promise(resolve=>{finish=resolve;})}];
+ const pending=g("file").onchange();
+ g("use-editor").click();
+ finish(Buffer.from(JSON.stringify(A.seeded("test"))));await pending;
+ assert.equal(t.song().stars.length,0);
+ assert.equal(g("sky-recovery").hidden,true);
+});
+test("storage changing during confirmation prevents replacement",()=>{
+ const t=setup("{",()=>{t.storage.set("afterglow-atlas-v1","newer");return true;});
+ t.get("use-editor").click();
+ assert.equal(t.storage.get("afterglow-atlas-v1"),"newer");
+ assert.equal(t.get("sky-recovery").hidden,false);
 });

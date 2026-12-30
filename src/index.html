@@ -3,6 +3,12 @@
 <meta name="color-scheme" content="dark"><title>Afterglow Atlas</title><style>/* CSS */</style></head>
 <body><header><span class="eyebrow">An instrument for the night</span><h1>Afterglow <em>Atlas</em></h1><p>Draw a constellation. Hear it come alive.</p></header>
 <main>
+<section id="sky-recovery" class="panel" hidden aria-labelledby="recovery-title">
+<h2 id="recovery-title">Keep your sky safe</h2>
+<p role="status" id="sky-warning"></p>
+<p class="hint">Export JSON below to keep a copy of this editor before choosing. Nightbook is separate.</p>
+<div class="row"><button id="use-stored">Open stored sky</button><button id="use-editor">Save this editor instead</button></div>
+</section>
 <section class="panel transport" aria-label="Playback">
 <label>Listen to<select id="mode"><option value="sky">Editor sky</option><option id="arrange-option" value="arrangement">Arrangement</option></select></label>
 <button id="play" class="primary">▶ Play</button><button id="step">Step</button><button id="rewind">Rewind</button>

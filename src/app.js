@@ -5,16 +5,91 @@ let song=A.preset("First light"),selected="",history=[],step=0,playing=false,tim
 const bookKey="afterglow-nightbook-v1";
 let book=A.emptyBook(),past=[],future=[],redo=[],tick=0,revision=0,bookRevision=0;
 let skyWarning="",bookWarning="",bookSource=null;
+const readSky=()=>localStorage.getItem(key)??null;
+const staleMessage="The stored sky changed or was removed. Autosave paused. This tab keeps its own edits.";
+let skySource;
 try {
-  const saved=localStorage.getItem(key);
-  if(saved!==null && saved!==undefined) song=A.parse(saved);
-} catch { skyWarning="Saved sky unavailable. Editing starts from First light."; }
+  const raw=readSky();
+  if(raw!==null) song=A.parse(raw);
+  skySource=raw;
+} catch {
+  skyWarning="Saved sky unavailable or invalid. Editing starts from First light. Autosave paused.";
+}
+function persist(force=false){
+  try{
+    if(!force && skyWarning)return false;
+    const current=readSky();
+    if(force){
+      if(!window.confirm("Save this editor sky in place of any stored sky? This overwrites even an unreadable copy."))return false;
+      if(readSky()!==current){
+        skyWarning=staleMessage;
+        return false;
+      }
+    }else if(current!==skySource){
+      skyWarning=staleMessage;
+      return false;
+    }
+    const text=JSON.stringify(song);
+    localStorage.setItem(key,text);
+    skySource=text;
+    skyWarning="";
+    return true;
+  }catch{
+    skyWarning="Editor changes are in memory only. Autosave paused. Check browser storage or export JSON.";
+    return false;
+  }finally{storageNotice();}
+}
+function finishRecovery(message){
+  storageNotice();
+  cells[focusCell].focus();
+  announce(message);
+}
+$("use-editor").onclick=()=>{
+  if(persist(true)){
+    revision++;
+    finishRecovery("Editor sky saved. Autosave resumed.");
+  }
+};
+$("use-stored").onclick=()=>{
+  try{
+    const raw=readSky();
+    if(raw===null){
+      skyWarning="No stored sky found. The editor is unchanged and autosave remains paused.";
+      return storageNotice();
+    }
+    const next=A.parse(raw);
+    if(!window.confirm("Open the stored sky and resume autosave? Undo restores your current edits and writes them to storage."))return;
+    if(readSky()!==raw){
+      skyWarning=staleMessage;
+      return storageNotice();
+    }
+    skySource=raw;skyWarning="";
+    history.push(song);if(history.length>40)history.shift();
+    redo=[];revision++;selected="";song=next;
+    resetTransport();
+    render();
+    finishRecovery("Stored sky opened. Autosave resumed.");
+  }catch{
+    skyWarning="Stored sky unavailable or invalid. Editor unchanged. Autosave paused.";
+    storageNotice();
+  }
+};
+// Events are only an early warning. Always check again on the write path.
+window.addEventListener?.("storage", event=>{
+  if(event.key!==null && event.key!==key)return;
+  try{
+    if(readSky()!==skySource)skyWarning=staleMessage;
+  }catch{skyWarning="Storage unavailable. Autosave paused.";}
+  storageNotice();
+});
 try {
   bookSource=localStorage.getItem(bookKey)??null;
   if(bookSource!==null) book=A.parseBook(bookSource);
 } catch { bookWarning="Saved Nightbook unavailable or invalid. Export includes only the current in-memory copy."; }
 function storageNotice(){
-  $("storage").textContent=[skyWarning,bookWarning].filter(Boolean).join(" ");
+  if($("storage").textContent!==bookWarning)$("storage").textContent=bookWarning;
+  $("sky-recovery").hidden=!skyWarning;
+  if($("sky-warning").textContent!==skyWarning)$("sky-warning").textContent=skyWarning;
 }
 function saveBook(){
   try {
@@ -25,6 +100,10 @@ function saveBook(){
         storageNotice();
         return;
       }
+    }
+    if((localStorage.getItem(bookKey)??null)!==current){
+      bookWarning="Nightbook changed again. Changes are in memory only. Export Nightbook for a backup.";
+      storageNotice();return;
     }
     const text=JSON.stringify(book);
     localStorage.setItem(bookKey,text);
@@ -142,11 +221,6 @@ for(let lane=0;lane<A.LANES;lane++)for(let col=0;col<A.STEPS;col++){
   b.addEventListener("keydown",e=>{const delta={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[e.key];if(!delta)return;e.preventDefault();const nextLane=Math.max(0,Math.min(A.LANES-1,lane+delta[0])),nextCol=Math.max(0,Math.min(A.STEPS-1,col+delta[1]));cells[nextLane*A.STEPS+nextCol].focus();});
   b.addEventListener("click",()=>{const s=song.stars.find(s=>s.step===col&&s.lane===lane);if(s){selected=s.id;render();announce("Selected "+s.id);}else edit(()=>{const next=A.add(song,col,lane);selected=next.stars.at(-1).id;return next;},"Star added");});
   $("grid").append(b);cells.push(b);
-}
-function persist(){
-  try{localStorage.setItem(key,JSON.stringify(song));skyWarning="";}
-  catch{skyWarning="Editor changes are in memory only. Export JSON for a backup.";}
-  storageNotice();
 }
 function setSky(next,msg){
   revision++;
