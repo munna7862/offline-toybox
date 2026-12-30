@@ -122,5 +122,41 @@
       links:[{from:"s2",to:"s4"},{from:"s4",to:"s5"},{from:"s6",to:"s1"}]}
   };
   function preset(name) { if(!own(PRESETS,name)) fail("Unknown preset.");return clone(PRESETS[name]); }
-  return {STEPS,LANES,MAX_STARS,MAX_LINKS,SCALES,normalize,parse,empty,clone,add,move,resize,remove,link,pitch,frequency,eventsAt,seeded,preset,presets:Object.keys(PRESETS)};
+  const MAX_SKIES = 8, MAX_SECTIONS = 12, MAX_BOOK_BYTES = 131072;
+  function nightbook(input) {
+    if (!input || input.format !== "afterglow-nightbook" || input.version !== 1)
+      fail("Unsupported Nightbook. Import single skies with Import JSON.");
+    function entries(list, max) {
+      if (!Array.isArray(list) || list.length > max) fail("Invalid list or Nightbook limit reached (" + max + ").");
+      return list.map(item => {
+        if (!item || typeof item.name !== "string" || !item.name.trim() ||
+            item.name.length > 40 || /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(item.name))
+          fail("Give the sky a short, printable name (1–40 characters).");
+        return {name:item.name.trim(), sky:normalize(item.sky)};
+      });
+    }
+    const skies = entries(input.skies, MAX_SKIES);
+    if (new Set(skies.map(s => s.name)).size !== skies.length) fail("Choose a different name for this sky.");
+    return {format:"afterglow-nightbook", version:1, skies, sections:entries(input.sections, MAX_SECTIONS)};
+  }
+  function parseBook(text) {
+    if (typeof text !== "string" || text.length > MAX_BOOK_BYTES ||
+        new TextEncoder().encode(text).length > MAX_BOOK_BYTES) fail("Nightbook exceeds 128 KiB.");
+    let value;
+    try { value = JSON.parse(text); } catch { fail("Not a valid Nightbook JSON file."); }
+    return nightbook(value);
+  }
+  function emptyBook() {
+    return nightbook({format:"afterglow-nightbook",version:1,skies:[],sections:[]});
+  }
+  function frame(sections, tick) {
+    if (!sections.length || !integer(tick, 0, sections.length * STEPS - 1)) fail("Choose a section first.");
+    const index = Math.floor(tick / STEPS), step = tick % STEPS;
+    const {sky, name} = sections[index];
+    // Each snapshot is a self-contained bar. Never invent a wrap echo from
+    // step 16 of a sky that wasn't playing on the previous tick.
+    return {index, name, step, tempo:sky.tempo, events:eventsAt(sky, step, step !== 0),
+      next:(tick + 1) % (sections.length * STEPS)};
+  }
+  return {nightbook,parseBook,emptyBook,frame,MAX_BOOK_BYTES,MAX_SKIES,MAX_SECTIONS,STEPS,LANES,MAX_STARS,MAX_LINKS,SCALES,normalize,parse,empty,clone,add,move,resize,remove,link,pitch,frequency,eventsAt,seeded,preset,presets:Object.keys(PRESETS)};
 });

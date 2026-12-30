@@ -16,7 +16,7 @@ function setup(saved){
  const gain=()=>({value:0,setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){},setTargetAtTime(){}});
  class Audio {constructor(){this.state="running";this.currentTime=0;this.destination={};}createGain(){return {gain:gain(),connect(){},disconnect(){}};}createOscillator(){oscillators++;return {frequency:{},connect(){},disconnect(){},start(){},stop(){stops++;}};}async resume(){}}
  const document={hidden:false,getElementById:get,createElement:t=>new Node(t),createElementNS:(_,t)=>new Node(t),addEventListener:(event,fn)=>docEvents[event]=fn};
- const env={window:{Atlas:A,AudioContext:Audio},document,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout(){},Blob,URL};
+ const env={TextDecoder,window:{Atlas:A,AudioContext:Audio},document,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},setTimeout:fn=>{timers.push(fn);return timers.length;},clearTimeout(){},Blob,URL};
  vm.runInNewContext(fs.readFileSync("src/app.js","utf8"),env);
  return {get,storage,document,docEvents,timers,counts:()=>({oscillators,stops}),song:()=>JSON.parse(storage.get("afterglow-atlas-v1"))};
 }
@@ -42,6 +42,46 @@ test("play starts audio only on request; pause invalidates pending timer",async(
 });
 test("visibility pause and import refusal preserve state",async()=>{
  const t=setup(),g=t.get;await g("play").click();t.document.hidden=true;t.docEvents.visibilitychange();assert.equal(g("play").attrs["aria-pressed"],"false");
- g("blank").click();const s=t.song();g("file").files=[{size:2,text:async()=>"{}"}];await g("file").onchange();assert.deepEqual(t.song(),s);assert.match(g("status").textContent,/Unsupported/);
- const good=A.seeded("tiny");g("file").files=[{size:100,text:async()=>JSON.stringify(good)}];await g("file").onchange();assert.deepEqual(t.song(),good);
+ g("blank").click();const s=t.song();g("file").files=[{size:2,arrayBuffer:async()=>Buffer.from("{}")}];await g("file").onchange();assert.deepEqual(t.song(),s);assert.match(g("status").textContent,/Unsupported/);
+ const good=A.seeded("tiny");g("file").files=[{size:100,arrayBuffer:async()=>Buffer.from(JSON.stringify(good))}];await g("file").onchange();assert.deepEqual(t.song(),good);
+});
+
+test("snapshot arrangements, editor independence and undo/redo",async()=>{
+ const t=setup(),g=t.get;
+ g("blank").click();g("grid").children[0].click();
+ g("sky-name").value="A";g("capture").click();g("append").click();
+ g("blank").click();g("grid").children[1].click();
+ g("sky-name").value="B";g("capture").click();g("append").click();
+ const saved=()=>JSON.parse(t.storage.get("afterglow-nightbook-v1"));
+ assert.deepEqual(saved().sections.map(x=>x.name),["A","B"]);
+ g("earlier").click();assert.deepEqual(saved().sections.map(x=>x.name),["B","A"]);
+ g("book-undo").click();g("book-redo").click();
+ g("remove-sky").click();assert.equal(saved().sections.length,2);
+ g("sections").value="1";g("cue").click();
+ assert.equal(t.counts().oscillators,0);
+ await g("step").click();assert.equal(t.counts().oscillators,1);
+ assert.match(g("now").textContent,/2 of 2 · A/);
+ for(let i=0;i<16;i++)await g("step").click();
+ assert.match(g("now").textContent,/1 of 2 · B/);
+ assert.equal(t.song().stars[0].step,1);
+ g("blank").click();g("undo").click();assert.equal(t.song().stars.length,1);
+ g("redo").click();assert.equal(t.song().stars.length,0);
+});
+
+test("pending sound requests cannot start after visibility loss or pause",async()=>{
+ const t=setup(),g=t.get;
+ const pending=g("step").click();t.document.hidden=true;t.docEvents.visibilitychange();
+ await pending;t.document.hidden=false;t.docEvents.visibilitychange();
+ assert.equal(t.counts().oscillators,0);
+ const start=g("play").click();g("play").click();await start;
+ assert.equal(t.counts().oscillators,0);
+});
+
+test("pending file reads lose to a later edit",async()=>{
+ const t=setup(),g=t.get;
+ let finish;
+ g("file").files=[{size:100,arrayBuffer:()=>new Promise(resolve=>{finish=resolve;})}];
+ const pending=g("file").onchange();g("blank").click();
+ finish(Buffer.from(JSON.stringify(A.seeded("test"))));await pending;
+ assert.equal(t.song().stars.length,0);
 });

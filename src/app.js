@@ -2,7 +2,137 @@
 "use strict";
 const A=window.Atlas, $=id=>document.getElementById(id), key="afterglow-atlas-v1";
 let song=A.preset("First light"),selected="",history=[],step=0,playing=false,timer=null,ctx=null,master=null,voices=new Set(),run=0;
-try{const saved=localStorage.getItem(key);if(saved)song=A.parse(saved);}catch{}
+const bookKey="afterglow-nightbook-v1";
+let book=A.emptyBook(),past=[],future=[],redo=[],tick=0,revision=0,bookRevision=0;
+let skyWarning="",bookWarning="",bookSource=null;
+try {
+  const saved=localStorage.getItem(key);
+  if(saved!==null && saved!==undefined) song=A.parse(saved);
+} catch { skyWarning="Saved sky unavailable. Editing starts from First light."; }
+try {
+  bookSource=localStorage.getItem(bookKey)??null;
+  if(bookSource!==null) book=A.parseBook(bookSource);
+} catch { bookWarning="Saved Nightbook unavailable or invalid. Export includes only the current in-memory copy."; }
+function storageNotice(){
+  $("storage").textContent=[skyWarning,bookWarning].filter(Boolean).join(" ");
+}
+function saveBook(){
+  try {
+    const current=localStorage.getItem(bookKey)??null;
+    if(current!==bookSource || bookWarning){
+      if(!window.confirm("Nightbook storage changed or was unavailable. Replace the stored Nightbook with your current library and arrangement?")){
+        bookWarning="Changes are in memory only. Export Nightbook for a backup.";
+        storageNotice();
+        return;
+      }
+    }
+    const text=JSON.stringify(book);
+    localStorage.setItem(bookKey,text);
+    bookSource=text;
+    bookWarning="";
+  } catch { bookWarning="Nightbook changes are in memory only. Export a backup."; }
+  storageNotice();
+}
+function selection(id){
+  const select=$(id);
+  return select.selectedIndex<0 || select.value==="" ? -1 : Number(select.value);
+}
+function fill(id,items,index){
+  const select=$(id);
+  select.replaceChildren();
+  if(!items.length){
+    const empty=document.createElement("option");
+    empty.value="-1";empty.textContent="Empty";
+    select.append(empty);
+  }
+  items.forEach(({name,sky},i)=>{
+    const option=document.createElement("option");
+    option.value=String(i);
+    option.textContent=(i+1)+" · "+name+" · "+sky.tempo+" BPM · "+sky.scale;
+    select.append(option);
+  });
+  select.disabled=!items.length;
+  select.value=String(Math.min(items.length-1,Math.max(0,index||0)));
+}
+function controls(){
+  const skies=book.skies.length, sections=book.sections.length;
+  const hasSky=skies>0 && selection("skies")>=0;
+  const index=selection("sections");
+  const hasSection=sections>0 && index>=0;
+  for(const id of ["pick","remove-sky"]) $(id).disabled=!hasSky;
+  $("capture").disabled=skies>=A.MAX_SKIES;
+  $("append").disabled=!hasSky||sections>=A.MAX_SECTIONS;
+  $("arrange-option").disabled=!sections;
+  for(const id of ["cue","open-section","remove-section"]) $(id).disabled=!hasSection;
+  $("earlier").disabled=!hasSection||index<=0;
+  $("later").disabled=!hasSection||index>=sections-1;
+  $("book-undo").disabled=!past.length;
+  $("book-redo").disabled=!future.length;
+}
+function drawBook(sky,section){
+  fill("skies",book.skies,sky);
+  fill("sections",book.sections,section);
+  controls();
+}
+function applyBook(next,sky,section){
+  book=next;
+  bookRevision++;
+  if(!book.sections.length)$("mode").value="sky";
+  drawBook(sky,section);
+  resetTransport();
+  saveBook();
+}
+function changeBook(update,message,sky=selection("skies"),section=selection("sections")){
+  try{
+    const draft=A.nightbook(book);
+    update(draft);
+    const next=A.nightbook(draft);
+    past.push(book);
+    if(past.length>40)past.shift();
+    future=[];
+    applyBook(next,sky,section);
+    announce(message);
+  }catch(e){announce(e.message);}
+}
+function guardSelection(id,buttons){
+  for(const button of buttons){
+    const action=$(button).onclick;
+    $(button).onclick=()=>{
+      if(selection(id)<0){controls();announce("Select an entry first.");return;}
+      action();
+    };
+  }
+}
+function reorder(delta){
+  const i=selection("sections");
+  changeBook(b=>{
+    const [item]=b.sections.splice(i,1);
+    b.sections.splice(i+delta,0,item);
+  },"Section moved to "+(i+delta+1)+".",selection("skies"),i+delta);
+  $("sections").focus();
+}
+$("skies").onchange=$("sections").onchange=controls;
+$("capture").onclick=()=>changeBook(b=>{
+  b.skies.push({name:$("sky-name").value,sky:song});
+},"Sky added to library.",book.skies.length);
+$("append").onclick=()=>changeBook(b=>{
+  b.sections.push(b.skies[selection("skies")]);
+},"Snapshot added to arrangement.",selection("skies"),book.sections.length);
+$("remove-sky").onclick=()=>changeBook(b=>b.skies.splice(selection("skies"),1),"Sky removed. Sections keep their copies.");
+$("remove-section").onclick=()=>changeBook(b=>b.sections.splice(selection("sections"),1),"Section removed.");
+$("earlier").onclick=()=>reorder(-1);
+$("later").onclick=()=>reorder(1);
+$("pick").onclick=()=>edit(()=>book.skies[selection("skies")].sky,"Library copy opened.");
+$("open-section").onclick=()=>edit(()=>book.sections[selection("sections")].sky,"Section copy opened.");
+$("book-undo").onclick=()=>{
+  if(!past.length)return;
+  future.push(book);applyBook(past.pop(),0,0);announce("Nightbook change undone.");
+};
+$("book-redo").onclick=()=>{
+  if(!future.length)return;
+  past.push(book);applyBook(future.pop(),0,0);announce("Nightbook change restored.");
+};
+
 const cells=[];let focusCell=0;
 const announce=s=>{$("status").textContent=s;};
 for(let lane=0;lane<A.LANES;lane++)for(let col=0;col<A.STEPS;col++){
@@ -13,8 +143,25 @@ for(let lane=0;lane<A.LANES;lane++)for(let col=0;col<A.STEPS;col++){
   b.addEventListener("click",()=>{const s=song.stars.find(s=>s.step===col&&s.lane===lane);if(s){selected=s.id;render();announce("Selected "+s.id);}else edit(()=>{const next=A.add(song,col,lane);selected=next.stars.at(-1).id;return next;},"Star added");});
   $("grid").append(b);cells.push(b);
 }
-function persist(){try{localStorage.setItem(key,JSON.stringify(song));}catch{}}
-function edit(fn,msg){try{const next=fn();history.push(song);if(history.length>40)history.shift();song=A.normalize(next);if(!song.stars.some(s=>s.id===selected))selected="";render();persist();announce(msg);}catch(e){announce(e.message);}}
+function persist(){
+  try{localStorage.setItem(key,JSON.stringify(song));skyWarning="";}
+  catch{skyWarning="Editor changes are in memory only. Export JSON for a backup.";}
+  storageNotice();
+}
+function setSky(next,msg){
+  revision++;
+  song=next;
+  if(!song.stars.some(s=>s.id===selected))selected="";
+  render();persist();announce(msg);
+}
+function edit(fn,msg){
+  try{
+    const next=A.normalize(fn());
+    history.push(song);if(history.length>40)history.shift();
+    redo=[];
+    setSky(next,msg);
+  }catch(e){announce(e.message);}
+}
 function options(el,items,val,placeholder){el.replaceChildren();const o=document.createElement("option");o.value="";o.textContent=placeholder;el.append(o);for(const s of items){const opt=document.createElement("option");opt.value=s.id;opt.textContent=s.id+" · step "+(s.step+1)+" / lane "+(s.lane+1);el.append(opt);}el.value=val;}
 function render(){
   $("tempo").value=song.tempo;$("bpm").value=song.tempo+" BPM";$("scale").value=song.scale;
@@ -22,7 +169,7 @@ function render(){
   const sel=song.stars.find(s=>s.id===selected);
   options($("selected"),song.stars,selected,"None");const old=$("target").value;options($("target"),song.stars.filter(s=>s.id!==selected),old,"Choose another star");
   if(sel){$("x").value=sel.step+1;$("y").value=sel.lane+1;$("size").value=sel.size;}
-  for(const id of ["move","delete","link"])$(id).disabled=!sel;$("undo").disabled=!history.length;
+  for(const id of ["move","delete","link"])$(id).disabled=!sel;$("undo").disabled=!history.length;$("redo").disabled=!redo.length;
   $("lines").replaceChildren();$("edges").replaceChildren();
   const ns="http://www.w3.org/2000/svg";
   const defs=document.createElementNS(ns,"defs"),marker=document.createElementNS(ns,"marker"),arrow=document.createElementNS(ns,"path");
@@ -39,13 +186,68 @@ async function audio(){if(!ctx){const C=window.AudioContext||window.webkitAudioC
 function sound(events){if(!ctx||ctx.state!=="running")return;const t=ctx.currentTime;const mix=1/Math.max(1,events.length/5);
   for(const s of events){const o=ctx.createOscillator(),g=ctx.createGain(),duration=s.echo ? .24 : .43; o.type=s.size===3?"triangle":"sine";o.frequency.value=A.frequency(s.midi);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime((s.echo ? .08 : .14)*s.size/3*mix,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(master);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration+.02);}
 }
-function pulse(){const events=A.eventsAt(song,step);highlight(step,events);sound(events);step=(step+1)%16;}
-function loop(token){if(!playing||token!==run)return;pulse();timer=setTimeout(()=>loop(token),30000/song.tempo);}
-function stop(){playing=false;run++;clearTimeout(timer);for(const o of voices)try{o.stop();}catch{}voices.clear();$("play").textContent="▶ Play";$("play").setAttribute("aria-pressed","false");}
-$("play").onclick=async()=>{if(playing){stop();announce("Paused.");return;}const token=++run;playing=true;$("play").textContent="Ⅱ Pause";$("play").setAttribute("aria-pressed","true");try{await audio();}catch(e){announce(e.message);}if(token===run&&playing)loop(token);};
-$("step").onclick=async()=>{stop();const token=run;try{await audio();}catch(e){announce(e.message);}if(token===run)pulse();};
-$("rewind").onclick=()=>{stop();step=0;highlight(0);announce("Rewound.");};
-document.addEventListener("visibilitychange",()=>{if(document.hidden&&playing){stop();announce("Paused in background.");}});
+function arranging(){return $("mode").value==="arrangement" && book.sections.length>0;}
+function readout(index,position){
+  const text=arranging() ? "Section "+(index+1)+" of "+book.sections.length+" · "+book.sections[index].name+
+    " · "+book.sections[index].sky.tempo+" BPM · grid shows editor" : "Editor sky";
+  if($("now").textContent!==text)$("now").textContent=text;
+  $("progress").max=arranging()?book.sections.length*16:16;
+  $("progress").value=position;
+}
+function resetTransport(start=0){
+  stop();step=0;tick=start;
+  highlight(0);
+  readout(Math.floor(start/16),start);
+}
+function pulse(){
+  if(arranging()){
+    const frame=A.frame(book.sections,tick);
+    readout(frame.index,tick+1);
+    highlight(frame.step);
+    sound(frame.events);
+    tick=frame.next;
+    return frame.tempo;
+  }
+  const events=A.eventsAt(song,step);
+  highlight(step,events);readout(0,step+1);sound(events);
+  step=(step+1)%16;
+  return song.tempo;
+}
+function loop(token){
+  if(!playing||token!==run||document.hidden)return;
+  const tempo=pulse();
+  timer=setTimeout(()=>loop(token),30000/tempo);
+}
+function stop(){
+  playing=false;run++;clearTimeout(timer);
+  for(const o of voices)try{o.stop();}catch{}
+  voices.clear();$("play").textContent="▶ Play";$("play").setAttribute("aria-pressed","false");
+}
+async function start(once){
+  stop();
+  if(document.hidden)return;
+  const token=run;
+  if(!once){
+    playing=true;$("play").textContent="Ⅱ Pause";$("play").setAttribute("aria-pressed","true");
+  }
+  try{await audio();}catch(e){if(token===run)announce(e.message);}
+  if(token!==run||document.hidden)return;
+  if(once)pulse();else loop(token);
+}
+$("play").onclick=()=>{if(playing){stop();announce("Paused.");return;}return start(false);};
+$("step").onclick=()=>start(true);
+$("rewind").onclick=()=>{resetTransport();announce("Rewound.");};
+$("mode").onchange=()=>resetTransport();
+$("cue").onclick=()=>{
+  $("mode").value="arrangement";
+  resetTransport(selection("sections")*16);
+  $("play").focus();
+  announce("Section cued. Play or step to listen.");
+};
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden){stop();announce("Paused in background.");}
+});
+
 $("volume").oninput=()=>{if(master)master.gain.setTargetAtTime(Number($("volume").value)/100*.35,ctx.currentTime,.02);};
 $("tempo").onchange=()=>edit(()=>({...song,tempo:+$("tempo").value}),"Tempo changed");
 $("tempo").oninput=()=>$("bpm").value=$("tempo").value+" BPM";
@@ -58,9 +260,42 @@ $("link").onclick=()=>edit(()=>A.link(song,selected,$("target").value),"Echo lin
 $("load").onclick=()=>edit(()=>A.preset($("preset").value),"Preset loaded");
 $("blank").onclick=()=>edit(()=>A.empty(),"Blank sky. Undo restores your previous sky.");
 $("generate").onclick=()=>{const seed=$("seed").value.trim();if(!seed){announce("Enter a seed word first.");return;}edit(()=>A.seeded(seed),"Seeded sky generated.");};
-$("undo").onclick=()=>{if(!history.length)return;song=history.pop();selected="";persist();render();announce("Undone.");};
-$("save").onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(song,null,2)],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download="afterglow-atlas.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);announce("Constellation exported.");};
+$("undo").onclick=()=>{if(!history.length)return;redo.push(song);selected="";setSky(history.pop(),"Undone.");};
+$("redo").onclick=()=>{if(!redo.length)return;history.push(song);selected="";setSky(redo.pop(),"Redone.");};
+function download(value,name){
+  const url=URL.createObjectURL(new Blob([JSON.stringify(value)],{type:"application/json"}));
+  const a=document.createElement("a");a.href=url;a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+$("save").onclick=()=>{download(song,"afterglow-atlas.json");announce("Constellation exported.");};
+$("book-export").onclick=()=>{download(book,"nightbook.json");announce("Nightbook exported.");};
 $("open").onclick=()=>$("file").click();
-$("file").onchange=async()=>{let file=$("file").files[0];$("file").value="";if(!file)return;if(file.size>30000){announce("File too large.");return;}try{const next=A.parse(await file.text());edit(()=>next,"Constellation imported.");}catch(e){announce(e.message);}};
+$("book-import").onclick=()=>$("book-file").click();
+function importer(id,isBook){
+  const input=$(id);
+  input.onchange=async()=>{
+    const file=input.files[0];input.value="";
+    if(!file)return;
+    const ticket=isBook?++bookRevision:++revision;
+    const current=()=>ticket===(isBook?bookRevision:revision);
+    if(file.size>(isBook?A.MAX_BOOK_BYTES:30000)){announce("File too large.");return;}
+    try{
+      const text=new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer());
+      if(!current())return;
+      if(isBook){
+        const next=A.parseBook(text);
+        if(!window.confirm("Replace the whole library and arrangement? You can undo this change."))return;
+        changeBook(b=>Object.assign(b,next),"Nightbook imported.",0,0);
+      }else{
+        const next=A.parse(text);
+        edit(()=>next,"Constellation imported.");
+      }
+    }catch(e){if(current())announce(e.message);}
+  };
+}
+guardSelection("sections",["cue","earlier","later","remove-section","open-section"]);
+guardSelection("skies",["pick","append","remove-sky"]);
+importer("file",false);importer("book-file",true);
+drawBook(0,0);storageNotice();readout(0,0);
 render();highlight(0);$("play").setAttribute("aria-pressed","false");
 })();

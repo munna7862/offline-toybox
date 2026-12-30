@@ -8,11 +8,20 @@ Download [`dist/afterglow-atlas.html`](dist/afterglow-atlas.html) and open it in
 
 - Place stars in the 16-column, 9-pitch sky. Left-to-right is time; higher stars have higher notes.
 - Select a star to edit its position and brightness. Draw an echo by selecting another star as its destination. Each link plays its destination on the next step, without cascading.
-- Change the scale or tempo, or generate a deterministic sky from a word. Undo up to 40 edits.
+- Change the scale or tempo, or generate a deterministic sky from a word. Undo and redo up to 40 edits.
 - Export a small JSON file, import another one, or open the same browser again for its saved sky. Import never replaces the composition if validation fails.
 - Use the keyboard: Tab to the sky, arrow keys move between cells, Enter/Space places or selects; all other editing controls are native inputs.
 
 The audio is synthesized from sine/triangle oscillators with short envelopes, not external samples. Sound is opt-in. Playback pauses when the tab becomes hidden. It is a casual instrument, not a sample-accurate DAW. Local browser storage is best effort; JSON export is the portable backup.
+
+## Make an arrangement
+
+1. Start a blank sky, place your own stars, give the sky a name and choose **Save a copy**. The local library holds eight named snapshots.
+2. Choose **Add to arrangement**. Repeat with another sky. Reuse a sky for a reprise or move the selected section earlier or later. A section keeps its own copy even if you delete the library entry.
+3. **Cue selected section** pauses at the start of that section and moves focus to Play. Play loops the arrangement, and Step advances one beat at a time across sections. Each of up to 12 sections plays 16 steps at its own tempo and scale. Echoes stop at the section boundary. Rewind returns to the beginning. Switching modes, changing the Nightbook or hiding the tab stops playback.
+4. The grid always edits your active sky. Open a section in the editor to make a variation. Save it under a new name and add it wherever you like. The editor and Nightbook have separate undo/redo histories.
+
+**Export JSON** and **Import JSON** still handle a single version 1 sky (30,000 bytes). **Export Nightbook** backs up the library and arrangement together (version 1, 128 KiB limit). It excludes the active editor sky unless saved as a copy. Nightbook import validates all entries before asking to replace the collection. Both local saves are browser-specific. Export before moving the HTML or clearing storage. If storage is blocked, edits remain available in the current tab. A damaged stored file cannot be recovered by exporting the fallback.
 
 ## Engineering
 

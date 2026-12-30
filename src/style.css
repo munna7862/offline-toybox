@@ -6,3 +6,16 @@
 @media(max-width:780px){.studio{grid-template-columns:minmax(0,1fr)}.tools .row{flex-wrap:wrap}.transport input[type=range]{width:100%;min-width:0}.library .row{max-width:100%}.library .row button{max-width:100%;white-space:normal}}
 
 @media(max-width:780px){.transport>label{flex:1 1 100%;flex-wrap:wrap}.transport select{min-width:0;max-width:100%;flex:1 1 150px}.transport input[type=range]{flex:1 1 100px}.transport output{white-space:nowrap}}
+.collection{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.5rem;margin-top:1rem}
+.collection>div{min-width:0}
+.collection label{display:grid;gap:.5rem;margin-block:.75rem}
+.collection input,.collection select{width:100%;min-width:0;max-width:100%}
+.collection .row{margin-top:.7rem;flex-wrap:wrap}
+.collection button{max-width:100%;white-space:normal}
+.book-files{grid-column:1/-1;border-top:1px solid var(--line);padding-top:1rem}
+.readout{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;padding:.9rem .25rem;color:var(--gold);overflow-wrap:anywhere}
+.readout progress{max-width:100%;accent-color:var(--gold)}
+#sections option{padding:.3rem}
+#storage{color:var(--gold);margin-bottom:0}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+@media(max-width:780px){.collection{grid-template-columns:minmax(0,1fr)}.collection .row{align-items:stretch}.collection button{min-height:44px}}
