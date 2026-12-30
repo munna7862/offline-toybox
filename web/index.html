@@ -38,12 +38,35 @@
     <section id="worlds-panel" class="worlds" aria-labelledby="worlds-heading" hidden>
       <div class="section-heading"><div><span class="eyebrow">03 / PARALLEL WORLDS</span><h2 id="worlds-heading">Two plausible realities</h2></div><p>Both fit every example you've provided.</p></div>
       <div class="world-cards" id="world-cards"></div>
+      <div class="card why">
+        <label for="why-row">Why do these rules disagree?</label>
+        <select id="why-row"></select>
+        <p id="why-input"></p>
+        <p class="helper">Inspect a case below. Recording an answer above still applies to the suggested question.</p>
+        <div id="traces" class="world-cards" aria-live="polite"></div>
+      </div>
       <details class="card diff"><summary id="diff-summary">Where these rules disagree</summary><ul id="diff-rows"></ul></details>
     </section>
     <section class="card evidence" aria-labelledby="evidence-heading">
       <span class="eyebrow">04 / OBSERVATIONS</span><h2 id="evidence-heading">Your decision journal</h2>
       <p id="evidence-count" class="muted"></p><div class="table-wrap"><table id="evidence-table"><thead></thead><tbody></tbody></table></div>
       <form id="add-form"><label for="row-select">Record another example</label><div class="record-row"><select id="row-select"></select><select id="outcome-select" aria-label="Observed outcome"></select><button type="submit" id="add-answer">Record</button></div><p class="helper">Only a deliberate edit or explicit record changes the world.</p></form>
+      <details class="discovery">
+        <summary>Save and replay a discovery</summary>
+        <p>One local slot in this browser, up to 256 KiB. Saves the current world and observations in order, excluding two-person choices, drafts and undo history. Export JSON for a portable copy.</p>
+        <div class="toolbar"><button id="save" type="button">Save discovery</button>
+          <button id="replay" type="button">Preview saved discovery</button>
+          <button id="forget" class="quiet" type="button">Delete save</button></div>
+        <p id="save-status" role="status"></p>
+        <div id="preview" hidden>
+          <h3 id="saved-title"></h3>
+          <p id="saved-step" aria-live="polite" aria-atomic="true"></p>
+          <div class="toolbar"><button id="back" type="button">Previous observation</button>
+            <button id="forward" type="button">Next observation</button>
+            <button id="last" type="button">Jump to end</button>
+            <button id="restore" type="button">Restore through this step</button></div>
+        </div>
+      </details>
       <div class="toolbar exports"><button type="button" id="export-json" class="quiet">World JSON</button><button type="button" id="export-csv" class="quiet">Decision table CSV</button><button type="button" id="export-md" class="quiet">Markdown</button></div>
       <p class="helper">Exported CSV contains user-entered labels. Review formula risk before opening in a spreadsheet.</p>
     </section>

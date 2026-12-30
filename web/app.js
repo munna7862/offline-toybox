@@ -1,4 +1,5 @@
 /* global __WORKER_SOURCE__ */
+import { SLOT, pack, unpack, prefix, trace } from './discovery.js';
 import { SAMPLES } from '../examples/worlds.js';
 import { rows, rowInput, rowIndex } from '../src/engine/world.js';
 import { decisionRows, toCSV, toMarkdown } from '../src/engine/export.js';
@@ -139,6 +140,10 @@ function renderQuestion(data) {
     card.append(node('span',`WORLD ${i===0?'A':'B'}`,'tag'),node('h3',w.prediction),node('code',ruleText(w.rule)),node('p',`${w.rule.cost} literal ${w.rule.cost===1?'occurrence':'occurrences'} · fits every labelled row`));cards.append(card);
   }
   formatDiff(data);
+  const ids = [...new Set([q.row, ...data.differingRows.rows])];
+  $('why-row').replaceChildren(...ids.map(id => option(
+    'Row ' + (id + 1) + (id === q.row ? ' · suggested question' : ''), id)));
+  explain(data);
 }
 const statuses = {
   resolved:['One rule-world remains','Every surviving behavior agrees on all the unlabelled rows within the complete declared grammar. This is not proof about rules outside that grammar.'],
@@ -173,6 +178,7 @@ function renderResult(data,focus) {
 }
 function beginAnalysis(focus=false) {
   const id=analysisGate.next();
+  const origin = document.activeElement;
   activeWorker?.terminate();activeWorker=undefined; resetResults();
   setStatus('Exploring the bounded rule worlds…');
   let url;
@@ -183,7 +189,9 @@ function beginAnalysis(focus=false) {
       if(!analysisGate.isCurrent(id)||data.id!==id||activeWorker!==w)return;
       w.terminate();activeWorker=undefined;
       if(data.error){setStatus(`Analysis failed: ${data.error}`);return;}
-      renderResult(data.result,focus);
+      // Do not take focus back from someone already exploring another control.
+      const active = document.activeElement;
+      renderResult(data.result, focus && (active === origin || active === document.body));
     };
     w.onerror=()=>{if(analysisGate.isCurrent(id)&&activeWorker===w){w.terminate();activeWorker=undefined;setStatus('Analysis could not start in this browser. Use a current browser that supports local workers.');}};
     w.postMessage({id,world:session.world});
@@ -243,3 +251,101 @@ $('export-json').addEventListener('click',()=>download('unasked-world.json',JSON
 $('export-csv').addEventListener('click',()=>download('unasked-decisions.csv',toCSV(session.world),'text/csv;charset=utf-8'));
 $('export-md').addEventListener('click',()=>download('unasked-decisions.md',toMarkdown(session.world),'text/markdown;charset=utf-8'));
 renderWorld();beginAnalysis();
+
+function traceItem(part) {
+  const item = node('li', (part.pass ? 'Pass · ' : 'Fail · ') + part.reason);
+  if (part.parts) {
+    const children = node('ul');
+    children.append(...part.parts.map(traceItem));
+    item.append(children);
+  }
+  return item;
+}
+function explain(data) {
+  const world = session.world;
+  const input = rowInput(world, Number($('why-row').value));
+  $('traces').replaceChildren(...data.worlds.map(({rule}, index) => {
+    const part = trace(rule.tree, input, world.variables);
+    const card = node('article');
+    const checks = node('ul');
+    checks.append(traceItem(part));
+    card.append(node('h3', 'World ' + (index ? 'B' : 'A') + ' → ' +
+      world.outcome.values[part.pass ? 0 : 1]), checks);
+    return card;
+  }));
+  $('why-input').textContent = describeInput(input);
+}
+$('why-row').addEventListener('change', () => { if (result?.question) explain(result); });
+
+let saved = null;
+let step = 0;
+function closePreview() {
+  saved = null;
+  $('preview').hidden = true;
+  $('saved-title').textContent = '';
+  $('saved-step').textContent = '';
+}
+function preview(count) {
+  const focused = document.activeElement;
+  step = count;
+  const entry = saved.examples[count - 1];
+  const observation = entry ? saved.variables.map(v => v.label + ': ' + entry.input[v.id]).join(' · ') +
+    ' → ' + entry.outcome : 'No observations yet.';
+  $('preview').hidden = false;
+  $('saved-title').textContent = saved.title || 'An unnamed world';
+  $('saved-step').textContent = 'Step ' + count + ' of ' + saved.examples.length + ' · ' + observation;
+  $('back').disabled = !count;
+  $('forward').disabled = $('last').disabled = count === saved.examples.length;
+  if (focused === $('back') && count === 0) $('forward').focus();
+  if ((focused === $('forward') || focused === $('last')) && $('forward').disabled) $('back').focus();
+}
+function slotAction(id, action) {
+  $(id).addEventListener('click', () => {
+    try { action(); }
+    catch {
+      closePreview();
+      $('save-status').textContent = 'Cannot access this discovery. Check browser storage, version and the 256 KiB limit. Your current world is unchanged.';
+    }
+  });
+}
+slotAction('save', () => {
+  const text = pack(session.world);
+  if (localStorage.getItem(SLOT) !== null && !confirm('Replace your saved discovery?')) return;
+  localStorage.setItem(SLOT, text);
+  closePreview();
+  $('save-status').textContent = 'Saved locally. Preview to replay from the beginning.';
+});
+slotAction('forget', () => {
+  if (!confirm('Delete the local discovery? This cannot be undone.')) return;
+  localStorage.removeItem(SLOT);
+  closePreview();
+  $('save-status').textContent = 'Local slot cleared.';
+});
+slotAction('replay', () => {
+  closePreview();
+  const text = localStorage.getItem(SLOT);
+  if (text === null) {
+    $('save-status').textContent = 'No saved discovery here.';
+    return;
+  }
+  saved = unpack(text);
+  preview(0);
+  $('save-status').textContent = 'Read-only preview. Restore to analyze the observations through a step.';
+});
+$('back').addEventListener('click', () => preview(step - 1));
+$('forward').addEventListener('click', () => preview(step + 1));
+$('last').addEventListener('click', () => preview(saved.examples.length));
+$('restore').addEventListener('click', () => {
+  if (!saved || !confirm('Replace the active world with this preview? Undo can return to your current world.')) return;
+  const next = prefix(saved, step);
+  mutate(() => {
+    if (!session.replace(next)) {
+      $('save-status').textContent = 'This step already matches your current world.';
+      return false;
+    }
+    selectedSample = 'custom';
+    rowChoice = 0;
+    $('save-status').textContent = 'Restored step ' + step + '. The saved copy is unchanged.';
+    return true;
+  }, true);
+});

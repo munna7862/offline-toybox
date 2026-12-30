@@ -23,6 +23,10 @@ Open **`dist/unasked.html`** directly in a current Chromium browser. That one ge
 4. Try the two-person reveal: two people choose independently on one screen, then reveal together. Nothing is automatically recorded; you decide what to label. This is a social game, not a security/privacy guarantee.
 5. Pick another fictional example, or edit/import a bounded JSON world. Record labels in the decision journal and export JSON, CSV or Markdown locally. CSV/Markdown mitigation is not universal; review any exported custom labels before sharing or opening in a spreadsheet.
 
+Try **The Ferry of Forgotten Things** to separate two equally good explanations, or **The Cloud Post** to investigate an exception. Under **Why do these rules disagree?**, choose a differing row. Each rule shows the actual values, the checks and the resulting prediction. The answer buttons always apply to the suggested question.
+
+**Save and replay a discovery** writes one versioned snapshot (up to 256 KiB) only on request. Preview the saved observations in their current order, including the original examples. Restore through a step to analyze that prefix, then Undo to return. This is a snapshot of the journal, not a log of deleted or replaced answers. Two-person choices, editor drafts and undo history stay out of the save. Local file storage can be blocked or tied to a particular file location. Export World JSON for a portable copy.
+
 ## From the terminal
 
 The same engine runs as a zero-dependency command-line tool. It needs Node.js 22 or 24, no install step and no network:

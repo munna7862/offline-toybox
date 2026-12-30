@@ -55,3 +55,76 @@ test('latest world wins, mobile layout fits and explicit contradictory input is 
  await page.getByLabel('World JSON').fill(JSON.stringify(w));await page.getByRole('button',{name:'Apply world'}).click();await expect(page.getByRole('heading',{name:'Two observations collide'})).toBeVisible();await expect(page.locator('#question-panel')).toBeHidden();await expect(page.locator('#conflicts')).toContainText('Opens and Stays shut');
  check.finish();
 });
+
+test('inspect another row and replay only explicitly saved observations offline',async({page,context})=>{
+  await page.setViewportSize({width:360,height:740});
+  const check=await prepare({page,context});
+  await page.locator('#sample').selectOption('ferry');
+  await expect(page.locator('#status')).toContainText(expectedStatus(analyze(SAMPLES[3].world)));
+  await page.locator('#why-row').focus();
+  await expect(page.locator('#why-row')).toHaveValue('1');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#why-row')).toHaveValue('2');
+  await expect(page.locator('#why-input')).toContainText('Sound: silent · Ticket ink: blue');
+  await expect(page.locator('#traces h3')).toHaveText(['World A → Waits','World B → Boards']);
+  await expect(page.locator('#traces')).toContainText('must');
+  await expect(page.locator('#traces')).toContainText('Pass');
+  await expect(page.locator('#traces')).toContainText('Fail');
+  await page.locator('#answer-buttons button').first().click();
+  await expect(page.locator('#evidence-count')).toContainText('5 observations');
+  expect(JSON.parse(await exported(page,'#export-json')).examples.at(-1).input)
+    .toEqual(analyze(SAMPLES[3].world).question.input);
+  await page.locator('.discovery summary').press('Enter');
+  await page.locator('#save').press('Enter');
+  await expect(page.locator('#save-status')).toContainText('Saved locally');
+  await page.reload();
+  await page.locator('.discovery summary').click();
+  await page.locator('#replay').click();
+  await expect(page.locator('#saved-step')).toContainText('Step 0 of 5');
+  await page.locator('#forward').press('Enter');
+  await expect(page.locator('#saved-step')).toContainText('Boards');
+  await page.locator('#back').press('Enter');
+  await expect(page.locator('#forward')).toBeFocused();
+  await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+  page.once('dialog',d=>d.accept());
+  await page.locator('#restore').click();
+  await expect(page.locator('#world-title')).toHaveText(SAMPLES[3].world.title);
+  expect(JSON.parse(await exported(page,'#export-json')).examples).toHaveLength(0);
+  await page.locator('#undo').click();
+  await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+  await page.locator('#last').press('Enter');
+  await expect(page.locator('#back')).toBeFocused();
+  page.once('dialog',d=>d.accept());
+  await page.locator('#restore').click();
+  expect(JSON.parse(await exported(page,'#export-json')).examples).toHaveLength(5);
+  await page.locator('#sample').selectOption('post');
+  await expect(page.locator('#status')).toContainText(expectedStatus(analyze(SAMPLES[4].world)));
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  check.finish();
+});
+
+test('invalid and unavailable local slots leave the current world intact', async({page,context})=>{
+  const check=await prepare({page,context});
+  await page.locator('.discovery summary').click();
+  await page.evaluate(()=>localStorage.setItem('unasked.discovery','{'));
+  await page.locator('#replay').click();
+  await expect(page.locator('#preview')).toBeHidden();
+  await expect(page.locator('#save-status')).toContainText('Cannot');
+  await page.evaluate(()=>Object.defineProperty(window,'localStorage',{get(){throw Error('blocked');}}));
+  await page.locator('#save').click();
+  await expect(page.locator('#save-status')).toContainText('Cannot');
+  await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+  check.finish();
+});
+
+test.describe('touch',()=>{
+  test.use({hasTouch:true,viewport:{width:360,height:720}});
+  test('save and preview on touch without changing the world',async({page,context})=>{
+    const check=await prepare({page,context});
+    await page.locator('.discovery summary').tap();
+    for(const id of ['save','replay','forward'])await page.locator('#'+id).tap();
+    await expect(page.locator('#saved-step')).toContainText('Step 1 of 4');
+    await expect(page.locator('#evidence-count')).toContainText('4 observations');
+    check.finish();
+  });
+});
