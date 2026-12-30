@@ -23,6 +23,12 @@ The audio is synthesized from sine/triangle oscillators with short envelopes, no
 
 **Export JSON** and **Import JSON** still handle a single version 1 sky (30,000 bytes). **Export Nightbook** backs up the library and arrangement together (version 1, 128 KiB limit). It excludes the active editor sky unless saved as a copy. Nightbook import validates all entries before asking to replace the collection. Both local saves are browser-specific. Export before moving the HTML or clearing storage. If storage is blocked, edits remain available in the current tab. A damaged stored file cannot be recovered by exporting the fallback.
 
+### Follow the section monitor
+
+When **Listen to** is set to Arrangement, the monitor shows the active section separately from your editor. Each numbered column is one step. Solid marks are stars, diamonds are echoes (a number indicates multiple echoes in the same lane), and higher marks are higher pitches. A highlighted step shows the last played or explicitly cued position. Playback loops from the last section to the first.
+
+Tap a column or use Left, Right, Home and End to explore, then Enter or Space to cue. Previous section and Next section wrap around. Cueing pauses playback and stays silent until Play or Step. The monitor describes scheduled notes even with the volume down or audio unavailable.
+
 ### If the editor pauses autosave
 
 Opening an unreadable or newer-format save, a storage failure, or another tab changing or deleting the stored sky pauses editor autosave. You can keep editing in memory. Before closing the tab, **Export JSON** to keep that work. **Open stored sky** validates the current stored copy before replacing the editor and is undoable. **Save this editor instead** explicitly overwrites storage after confirmation. Each successful choice resumes autosave. An edit or undo after recovery also writes to storage.

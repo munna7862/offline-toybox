@@ -16,6 +16,12 @@
 <label>Editor scale <select id="scale"><option value="dawn">Dawn · major</option><option value="dusk">Dusk · minor</option><option value="moon">Moon · suspended</option></select></label>
 <label>Volume <input id="volume" type="range" min="0" max="100" value="40"></label></section>
 <div class="readout"><span id="now" role="status"></span><progress id="progress" value="0" max="16" aria-label="Playback position"></progress></div>
+<section id="strip" class="panel" aria-labelledby="strip-title" hidden>
+<div class="bar"><h2 id="strip-title">Section monitor</h2><span id="beat-text"></span></div>
+<div class="row"><button id="prev-bar">Previous section</button><button id="next-bar">Next section</button></div>
+<p id="strip-guide" class="hint">● Star · ◇ Echo · High pitches at the top. Arrow left or right to explore. Press Enter or tap to pause and cue a step, then Play or Step to listen.</p>
+<div id="beats" role="group" aria-label="Cue a step in this section" aria-describedby="strip-guide"></div>
+</section>
 <section class="studio"><div class="panel sky-panel">
 <div class="bar"><div><span class="eyebrow">16 steps · 9 pitches</span><h2>Your sky</h2></div><span id="position" >01 / 16</span></div>
 <p class="hint">Tap an empty cell to add a star; tap a star to select it. Higher stars sing higher notes. Use arrow keys within the grid, and Enter or Space to place or select.</p>

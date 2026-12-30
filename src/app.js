@@ -261,7 +261,92 @@ function sound(events){if(!ctx||ctx.state!=="running")return;const t=ctx.current
   for(const s of events){const o=ctx.createOscillator(),g=ctx.createGain(),duration=s.echo ? .24 : .43; o.type=s.size===3?"triangle":"sine";o.frequency.value=A.frequency(s.midi);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime((s.echo ? .08 : .14)*s.size/3*mix,t+.015);g.gain.exponentialRampToValueAtTime(.0001,t+duration);o.connect(g);g.connect(master);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect();};o.start(t);o.stop(t+duration+.02);}
 }
 function arranging(){return $("mode").value==="arrangement" && book.sections.length>0;}
+// Keep the same focusable buttons when playback moves between sections.
+const beatButtons=[];
+let shownSection=null,shownIndex=0;
+for(let i=0;i<A.STEPS;i++){
+  const button=document.createElement("button");
+  button.type="button";
+  button.tabIndex=i===0?0:-1;
+  button.addEventListener("focus",()=>{
+    for(const other of beatButtons)other.tabIndex=other===button?0:-1;
+  });
+  button.addEventListener("keydown",event=>{
+    const target={ArrowLeft:i-1,ArrowRight:i+1,Home:0,End:A.STEPS-1}[event.key];
+    if(!Number.isInteger(target))return;
+    event.preventDefault();
+    beatButtons[Math.min(A.STEPS-1,Math.max(0,target))].focus();
+  });
+  button.addEventListener("click",()=>cueBeat(shownIndex,i));
+  $("beats").append(button);
+  beatButtons.push(button);
+}
+function cueBeat(index,beat){
+  if(!arranging())return;
+  resetTransport(index*A.STEPS+beat);
+  announce("Section "+(index+1)+", step "+(beat+1)+" cued. Play or Step to listen.");
+}
+function navigateSection(delta){
+  const length=book.sections.length;
+  if(length)cueBeat((shownIndex+length+delta)%length,0);
+}
+$("prev-bar").onclick=()=>navigateSection(-1);
+$("next-bar").onclick=()=>navigateSection(1);
+function drawSection(index){
+  shownSection=book.sections[index];
+  shownIndex=index;
+  $("prev-bar").disabled=$("next-bar").disabled=book.sections.length<2;
+  beatButtons.forEach((button,i)=>{
+    const {events}=A.frame(book.sections,index*A.STEPS+i);
+    const labels=[];
+    button.replaceChildren();
+    for(let lane=0;lane<A.LANES;lane++){
+      const sounds=events.filter(e=>e.lane===lane);
+      const star=sounds.find(e=>!e.echo);
+      const echoes=sounds.length-(star?1:0);
+      const mark=document.createElement("span");
+      mark.setAttribute("aria-hidden","true");
+      if(star){
+        const note=document.createElement("i");
+        note.className="note";
+        note.dataset.size=star.size;
+        mark.append(note);
+        labels.push("star in lane "+(lane+1));
+      }
+      if(echoes){
+        const diamond=document.createElement("i");
+        diamond.className="echo";
+        mark.append(diamond);
+        if(echoes>1){
+          const count=document.createElement("small");
+          count.textContent=String(echoes);
+          mark.append(count);
+        }
+        labels.push((echoes===1?"echo":echoes+" echoes")+" in lane "+(lane+1));
+      }
+      button.append(mark);
+    }
+    const number=document.createElement("b");
+    number.textContent=String(i+1);
+    button.append(number);
+    button.setAttribute("aria-label","Step "+(i+1)+", section "+(index+1)+", "+(labels.join(", ")||"rest"));
+  });
+}
+function showBeat(index,beat,cued){
+  if(shownSection!==book.sections[index] || index!==shownIndex)drawSection(index);
+  $("beat-text").textContent=(cued?"Cued":"Played")+" · Step "+(beat+1)+" of "+A.STEPS;
+  beatButtons.forEach((button,i)=>{
+    const current=i===beat?"step":"false";
+    if(button.dataset.current!==current){
+      button.dataset.current=current;
+      button.setAttribute("aria-current",current);
+    }
+  });
+}
+
 function readout(index,position){
+  $("strip").hidden=!arranging();
+  $("position").hidden=arranging();
   const text=arranging() ? "Section "+(index+1)+" of "+book.sections.length+" · "+book.sections[index].name+
     " · "+book.sections[index].sky.tempo+" BPM · grid shows editor" : "Editor sky";
   if($("now").textContent!==text)$("now").textContent=text;
@@ -270,14 +355,16 @@ function readout(index,position){
 }
 function resetTransport(start=0){
   stop();step=0;tick=start;
-  highlight(0);
-  readout(Math.floor(start/16),start);
+  const index=Math.floor(start/A.STEPS);
+  highlight(arranging()?-1:0);
+  readout(index,start);
+  if(arranging())showBeat(index,start%A.STEPS,true);
 }
 function pulse(){
   if(arranging()){
     const frame=A.frame(book.sections,tick);
     readout(frame.index,tick+1);
-    highlight(frame.step);
+    showBeat(frame.index,frame.step,false);
     sound(frame.events);
     tick=frame.next;
     return frame.tempo;

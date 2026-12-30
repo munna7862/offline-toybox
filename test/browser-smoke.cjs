@@ -8,6 +8,14 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   const page=await desktop.newPage();
   const errors=[],network=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
   await page.context().setOffline(true);
+  await page.addInitScript(()=>{
+    window.dispatched=[];
+    const start=OscillatorNode.prototype.start;
+    OscillatorNode.prototype.start=function(...args){
+      window.dispatched.push(this.frequency.value);
+      return start.apply(this,args);
+    };
+  });
   await page.goto(pathToFileURL(path.resolve("dist/afterglow-atlas.html")).href);
   assert.equal(await page.locator(".cell").count(),144);
   await page.locator("#blank").click();assert.equal(await page.locator(".dot").count(),0);
@@ -38,12 +46,31 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await page.locator("#sections").evaluate(el=>{el.selectedIndex=-1;el.dispatchEvent(new Event("change"));});
   for(const id of ["cue","earlier","later","remove-section","open-section"])assert(await page.locator("#"+id).isDisabled());
   await page.locator("#sections").selectOption("0");
+  const totalSounds=()=>page.evaluate(()=>window.dispatched.length);
+  const beforeCue=await totalSounds();
   await page.locator("#cue").click();
+  const beats=page.locator("#beats button");
+  assert.equal(await beats.count(),16);
+  assert.match(await beats.nth(1).getAttribute("aria-label"),/star in lane 1/);
+  await beats.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  assert.equal(await totalSounds(),beforeCue);
+  assert.equal(await beats.nth(1).getAttribute("aria-current"),"step");
+  await page.locator("#step").click();
+  assert.equal(await totalSounds(),beforeCue+1);
+  await page.locator("#next-bar").click();
+  assert.match(await beats.nth(1).getAttribute("aria-label"),/echo in lane 3/);
+  await beats.nth(1).click();await page.locator("#step").click();
+  assert.equal(await totalSounds(),beforeCue+2);
+  await page.locator("#prev-bar").click();
   assert.equal(await page.locator("#play").getAttribute("aria-pressed"),"false");
   await page.locator("#step").press("Enter");
   assert.match(await page.locator("#now").textContent(),/1 of 2 · Second/);
   await page.locator("#play").click();
+  await beats.first().focus();await page.keyboard.press("End");
   await page.waitForFunction(()=>document.querySelector("#now").textContent.includes("2 of 2"),null,{timeout:15000});
+  assert.equal(await beats.last().evaluate(el=>el===document.activeElement),true);
   await page.locator("#play").click();
   assert.equal(await page.locator("img").count(),0);
   assert.equal(await page.locator(".dot").count(),1);
@@ -114,6 +141,10 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await touch.locator("#sky-name").fill("Touch");
   for(const id of ["capture","append","cue","step"])await touch.locator("#"+id).tap();
   assert.match(await touch.locator("#now").textContent(),/Touch/);
+  await touch.locator("#beats button").last().tap();
+  assert.match(await touch.locator("#beat-text").innerText(),/Cued.*16/);
+  await touch.locator("#step").tap();await touch.locator("#step").tap();
+  assert.equal(await touch.locator("#beats button").first().getAttribute("aria-current"),"step");
   assert(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await touch.addInitScript(()=>Object.defineProperty(window,"localStorage",{get(){throw Error("denied");}}));
   await touch.reload();await touch.locator("#blank").tap();

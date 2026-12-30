@@ -126,3 +126,47 @@ test("storage changing during confirmation prevents replacement",()=>{
  assert.equal(t.storage.get("afterglow-atlas-v1"),"newer");
  assert.equal(t.get("sky-recovery").hidden,false);
 });
+
+test("section monitor follows actual notes and echoes and cues silently",async()=>{
+ const t=setup(),g=t.get;
+ g("blank").click();g("grid").children[0].click();g("grid").children[34].click();
+ g("selected").value="s1";g("selected").onchange();g("target").value="s2";g("link").click();
+ g("sky-name").value="Sky";g("capture").click();g("append").click();
+ g("blank").click();g("sky-name").value="Empty";g("capture").click();g("append").click();
+ g("sections").value="0";g("cue").click();
+ const bars=g("beats").children;
+ assert.equal(bars.length,16);
+ assert.match(bars[0].attrs["aria-label"],/star in lane 1/);
+ assert.match(bars[1].attrs["aria-label"],/echo in lane 3/);
+ assert.match(bars[2].attrs["aria-label"],/star in lane 3/);
+ assert.match(bars[3].attrs["aria-label"],/rest/);
+ assert.equal(g("grid").children.filter(b=>b.classes.has("cursor")).length,0);
+ bars[1].click();assert.equal(t.counts().oscillators,0);
+ await g("step").click();
+ assert.equal(t.counts().oscillators,1);assert.equal(bars[1].attrs["aria-current"],"step");
+ bars[15].click();await g("step").click();await g("step").click();
+ assert.equal(bars[0].attrs["aria-current"],"step");
+ assert.match(bars[0].attrs["aria-label"],/section 2, rest/);
+ assert.equal(t.counts().oscillators,1);
+ g("next-bar").click();assert.match(g("now").textContent,/1 of 2/);
+ await g("play").click();const callback=t.timers.at(-1);
+ g("prev-bar").click();callback();
+ assert.equal(g("play").attrs["aria-pressed"],"false");
+ assert.match(g("beat-text").textContent,/Cued/);
+ assert.equal(t.counts().oscillators,2);
+});
+
+test("a natural note and several echoes can share a lane and step",async()=>{
+ const t=setup(),g=t.get;
+ g("blank").click();
+ for(const cell of [0,33,34,35])g("grid").children[cell].click();
+ g("selected").value="s1";g("selected").onchange();
+ for(const target of ["s3","s4"]){g("target").value=target;g("link").click();}
+ g("sky-name").value="Overlap";g("capture").click();g("append").click();g("cue").click();
+ const beat=g("beats").children[1],marks=beat.children[2].children;
+ assert.match(beat.attrs["aria-label"],/star in lane 3, 2 echoes in lane 3/);
+ assert.equal(marks[0].className,"note");
+ assert.equal(marks[1].className,"echo");
+ assert.equal(marks[2].textContent,"2");
+ beat.click();await g("step").click();assert.equal(t.counts().oscillators,3);
+});
