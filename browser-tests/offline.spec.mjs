@@ -128,3 +128,31 @@ test.describe('touch',()=>{
     check.finish();
   });
 });
+
+test('journal previews an inspected case without recording until submit',async({page,context})=>{
+  const check=await prepare({page,context});
+  const world=SAMPLES[3].world;
+  await page.locator('#sample').selectOption('ferry');
+  await expect(page.locator('#status')).toContainText(expectedStatus(analyze(world)));
+  await page.locator('#why-row').selectOption('2');
+  await page.locator('#inspect-journal').press('Enter');
+  const row=page.locator('#row-select'),impact=page.locator('#impact');
+  await expect(row).toBeFocused();
+  await expect(row).toHaveValue('2');
+  await expect(impact).toContainText('Row 3');
+  for(const label of world.outcome.values){
+    const next=analyze(answer(world,2,label));
+    await expect(impact).toContainText(label+' → keep '+next.survivors.count+' · rule out '+(8-next.survivors.count));
+  }
+  await expect(page.locator('#evidence-count')).toContainText('4 observations');
+  await row.selectOption('0');
+  await expect(impact).toBeHidden();
+  await row.selectOption('2');
+  await page.locator('#outcome-select').selectOption('Waits');
+  await page.locator('#add-answer').click();
+  await expect(page.locator('#status')).toContainText(expectedStatus(analyze(answer(world,2,'Waits'))));
+  await expect(impact).toBeHidden();
+  await page.locator('#undo').click();
+  await expect(impact).toContainText('Row 3');
+  check.finish();
+});

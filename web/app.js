@@ -21,7 +21,7 @@ const button = (label, onClick, cls, description) => {
 const session = new Session(SAMPLES[0].world);
 const analysisGate = new Latest(), importGate = new Latest(), reveal = new Reveal();
 let selectedSample = SAMPLES[0].id, activeWorker, result, editorDirty = false;
-let rowChoice = 0;
+let rowChoice = 0, firstCounts = null;
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const describeInput = (input) => session.world.variables.map(v => `${v.label}: ${input[v.id]}`).join(' · ');
 const worldTitle = () => session.world.title || 'An unnamed world';
@@ -45,6 +45,8 @@ function resetReveal() {
 }
 function resetResults() {
   result = undefined;
+  firstCounts = null;
+  clearImpact();
   $('question-panel').hidden = true; $('worlds-panel').hidden = true; $('terminal-panel').hidden = true;
   $('survivor-list').replaceChildren(); resetReveal();
   $('grammar-description').textContent = 'Analyzing all reachable behaviors in the selected bounded grammar…';
@@ -60,8 +62,29 @@ function getKnown() {
 function editRow(row) {
   $('row-select').value = String(row); rowChoice = row; updateAddButton(); $('outcome-select').focus();
 }
+function clearImpact() {
+  $('impact').hidden = true;
+  $('impact').replaceChildren();
+}
+function showImpact(row, known) {
+  clearImpact();
+  if (known || !result?.survivors.count || !firstCounts || !Number.isInteger(firstCounts[row])) return;
+  const count = firstCounts[row], total = result.survivors.count;
+  const scope = result.complete
+    ? 'Within the complete grammar'
+    : 'Incomplete search · only rules found so far. Other rules may disagree.';
+  const panel = $('impact');
+  panel.hidden = false;
+  panel.append(node('strong', 'Row ' + (row+1) + ' · Before you record'));
+  panel.append(node('p', scope + ' · ' + fmt(total) + ' distinct behaviors. Counts are not probabilities.'));
+  session.world.outcome.values.forEach((label, i) => {
+    const keep = i === 0 ? count : total - count;
+    panel.append(node('p', label + ' → keep ' + fmt(keep) + ' · rule out ' + fmt(total - keep)));
+  });
+}
 function updateAddButton() {
   const known = getKnown().get(Number($('row-select').value));
+  showImpact(Number($('row-select').value), known);
   $('add-answer').textContent = known ? 'Replace label(s)' : 'Record';
   $('add-answer').setAttribute('aria-label', known ? 'Explicitly replace existing labels for selected row' : 'Record outcome for selected row');
   $('add-form').querySelector('.helper').textContent = known ? 'This row is already labelled. Replace explicitly to keep only the selected outcome.' : 'Add the selected outcome as a new observation.';
@@ -164,8 +187,8 @@ function renderTerminal(data) {
     for(const index of data.conflict.examples??[]){const e=session.world.examples[index];if(e)list.append(node('li',`Observation ${index+1}: ${describeInput(e.input)} → ${e.outcome}`));}
   }
 }
-function renderResult(data,focus) {
-  resetResults();result=data;
+function renderResult(data,focus,counts) {
+  resetResults();result=data;firstCounts=counts;updateAddButton();
   const complete=data.complete===true;
   const count=fmt(data.survivors?.count??0), behaviors=fmt(data.grammar?.behaviours??0);
   setStatus(`${count} ${complete?'surviving rule-worlds':'retained surviving rule-worlds'} · ${behaviors} ${complete?'distinct behaviors searched':'behaviors retained'} · ${complete?'complete search':'bounded search; conclusions limited'}`);
@@ -191,7 +214,7 @@ function beginAnalysis(focus=false) {
       if(data.error){setStatus(`Analysis failed: ${data.error}`);return;}
       // Do not take focus back from someone already exploring another control.
       const active = document.activeElement;
-      renderResult(data.result, focus && (active === origin || active === document.body));
+      renderResult(data.result, focus && (active === origin || active === document.body), data.firstCounts);
     };
     w.onerror=()=>{if(analysisGate.isCurrent(id)&&activeWorker===w){w.terminate();activeWorker=undefined;setStatus('Analysis could not start in this browser. Use a current browser that supports local workers.');}};
     w.postMessage({id,world:session.world});
@@ -199,7 +222,7 @@ function beginAnalysis(focus=false) {
   finally{if(url)URL.revokeObjectURL(url);}
 }
 function mutate(fn, focus=false) {
-  try {const changed=fn();if(!changed)return;importGate.next();if(editorDirty)$('edit-error').textContent='The world changed while this draft was open. Your unsubmitted JSON is kept; Apply will replace the current world.';renderWorld();beginAnalysis(focus);}
+  try {const changed=fn();if(!changed)return;firstCounts=null;importGate.next();if(editorDirty)$('edit-error').textContent='The world changed while this draft was open. Your unsubmitted JSON is kept; Apply will replace the current world.';renderWorld();beginAnalysis(focus);}
   catch(error){setStatus(`Could not change world: ${errorMessage(error)}`);}
 }
 function download(filename,text,mime) {
@@ -275,6 +298,13 @@ function explain(data) {
   }));
   $('why-input').textContent = describeInput(input);
 }
+$('inspect-journal').addEventListener('click', () => {
+  if (!result?.question) return;
+  rowChoice = Number($('why-row').value);
+  $('row-select').value = String(rowChoice);
+  updateAddButton();
+  $('row-select').focus();
+});
 $('why-row').addEventListener('change', () => { if (result?.question) explain(result); });
 
 let saved = null;

@@ -43,6 +43,7 @@
         <select id="why-row"></select>
         <p id="why-input"></p>
         <p class="helper">Inspect a case below. Recording an answer above still applies to the suggested question.</p>
+        <button type="button" class="quiet" id="inspect-journal">Preview this row in the journal</button>
         <div id="traces" class="world-cards" aria-live="polite"></div>
       </div>
       <details class="card diff"><summary id="diff-summary">Where these rules disagree</summary><ul id="diff-rows"></ul></details>
@@ -50,7 +51,7 @@
     <section class="card evidence" aria-labelledby="evidence-heading">
       <span class="eyebrow">04 / OBSERVATIONS</span><h2 id="evidence-heading">Your decision journal</h2>
       <p id="evidence-count" class="muted"></p><div class="table-wrap"><table id="evidence-table"><thead></thead><tbody></tbody></table></div>
-      <form id="add-form"><label for="row-select">Record another example</label><div class="record-row"><select id="row-select"></select><select id="outcome-select" aria-label="Observed outcome"></select><button type="submit" id="add-answer">Record</button></div><p class="helper">Only a deliberate edit or explicit record changes the world.</p></form>
+      <form id="add-form"><label for="row-select">Record another example</label><div class="record-row"><select id="row-select" aria-describedby="impact"></select><select id="outcome-select" aria-label="Observed outcome"></select><button type="submit" id="add-answer">Record</button></div><div id="impact" role="status" aria-atomic="true" hidden></div><p class="helper">Only a deliberate edit or explicit record changes the world.</p></form>
       <details class="discovery">
         <summary>Save and replay a discovery</summary>
         <p>One local slot in this browser, up to 256 KiB. Saves the current world and observations in order, excluding two-person choices, drafts and undo history. Export JSON for a portable copy.</p>

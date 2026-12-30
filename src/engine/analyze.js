@@ -63,6 +63,18 @@ function rowOf(world, input) {
  * @param {{maxWork?: number, maxBehaviours?: number, maxListed?: number, maxDiffRows?: number}} [options]
  */
 export function analyze(input, options) {
+  return searchWorld(input, options);
+}
+
+// Worker-only companion. Reuse the same bounded enumeration and counts,
+// including survivors outside the display sample, without changing report JSON.
+export function analyzeCases(input, options) {
+  let firstCounts = null;
+  const result = searchWorld(input, options, counts => { firstCounts = counts; });
+  return { result, firstCounts };
+}
+
+function searchWorld(input, options, reportCounts) {
   const opts = optionsObject(options);
   const maxListed = intOption(opts, 'maxListed', DEFAULTS.maxListed, 0, MAX_LISTED);
   const maxDiffRows = intOption(opts, 'maxDiffRows', DEFAULTS.maxDiffRows, 0, LIMITS.maxRows);
@@ -112,6 +124,8 @@ export function analyze(input, options) {
     const b = bitsOf(r.mask, n);
     for (let i = 0; i < n; i++) if (b.charCodeAt(i) === 49) yesCount[i]++;
   }
+
+  reportCounts?.(yesCount);
 
   const labelledMask = labels.positive | labels.negative;
   const labelledList = [];

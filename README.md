@@ -25,6 +25,8 @@ Open **`dist/unasked.html`** directly in a current Chromium browser. That one ge
 
 Try **The Ferry of Forgotten Things** to separate two equally good explanations, or **The Cloud Post** to investigate an exception. Under **Why do these rules disagree?**, choose a differing row. Each rule shows the actual values, the checks and the resulting prediction. The answer buttons always apply to the suggested question.
 
+Use **Preview this row in the journal** or select any unlabelled case under **Record another example**. Before you commit an answer, see how many distinct behaviors each option would retain and rule out. Counts come from the same search as the suggested question, including rules beyond the display sample. When search stops early, the preview covers only retained rules. A zero in that preview cannot establish impossibility. Replacement labels need fresh analysis, so already labelled rows have no preview.
+
 **Save and replay a discovery** writes one versioned snapshot (up to 256 KiB) only on request. Preview the saved observations in their current order, including the original examples. Restore through a step to analyze that prefix, then Undo to return. This is a snapshot of the journal, not a log of deleted or replaced answers. Two-person choices, editor drafts and undo history stay out of the save. Local file storage can be blocked or tied to a particular file location. Export World JSON for a portable copy.
 
 ## From the terminal
