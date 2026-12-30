@@ -1,4 +1,4 @@
-import { validateWorld } from '../src/engine/world.js';
+import { LIMITS, validateWorld, rowInput, rowIndex } from '../src/engine/world.js';
 import { MAX_IMPORT_BYTES } from './session.js';
 
 export const SLOT = 'unasked.discovery';
@@ -12,7 +12,14 @@ function checkSize(text) {
 }
 
 export function pack(world) {
-  const text = JSON.stringify({ format: FORMAT, version: 1, world: validateWorld(world) });
+  const normalized = validateWorld(world);
+  // Keep the full input domain once. Row ordinals use this embedded order.
+  // Duplicates and conflicts are meaningful for replay and must not collapse.
+  const observations = normalized.examples.map(({input, outcome}) =>
+    [rowIndex(normalized, input), normalized.outcome.values.indexOf(outcome)]);
+  const text = JSON.stringify({
+    format: FORMAT, version: 2, world: { ...normalized, examples: [] }, observations,
+  });
   checkSize(text);
   return text;
 }
@@ -20,9 +27,22 @@ export function pack(world) {
 export function unpack(text) {
   checkSize(text);
   const saved = JSON.parse(text);
-  if (saved?.format !== FORMAT || saved.version !== 1 || Object.keys(saved).length !== 3 ||
+  if (saved?.format !== FORMAT ||
       !Array.isArray(saved.world?.examples)) throw new Error('Unsupported discovery.');
-  return validateWorld(saved.world);
+  const world = validateWorld(saved.world);
+  const keys = Object.keys(saved);
+  if (saved.version === 1 && keys.length === 3) return world;
+  if (saved.version !== 2 || keys.length !== 4 || world.examples.length ||
+      !Array.isArray(saved.observations) || saved.observations.length > LIMITS.maxExamples) {
+    throw new Error('Invalid discovery or unsupported version.');
+  }
+  const examples = saved.observations.map(pair => {
+    if (!Array.isArray(pair) || pair.length !== 2 || (pair[1] !== 0 && pair[1] !== 1)) {
+      throw new Error('Invalid discovery observation.');
+    }
+    return {input: rowInput(world, pair[0]), outcome: world.outcome.values[pair[1]]};
+  });
+  return validateWorld({...world, examples});
 }
 
 export function prefix(world, count) {

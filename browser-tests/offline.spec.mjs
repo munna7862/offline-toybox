@@ -212,3 +212,62 @@ test('keyboard handoff lands on a neutral prompt, then the verdict',async({page,
   await expect(page.locator('#evidence-count')).toContainText('4 observations');
   check.finish();
 });
+
+test('portable discovery preserves the slot and needs confirmation to load',async({page,context})=>{
+  const check=await prepare({page,context});
+  const slot=()=>page.evaluate(()=>localStorage.getItem('unasked.discovery'));
+  await page.locator('.discovery summary').click();
+  await page.locator('#save').click();
+  const initial=await slot();
+  await page.locator('#sample').selectOption('post');
+  const text=await exported(page,'#export-discovery');
+  expect(JSON.parse(text).observations).toHaveLength(5);
+  await page.locator('#sample').selectOption('garden');
+  const upload=buffer=>page.locator('#discovery-file').setInputFiles({name:'discovery.json',mimeType:'application/json',buffer});
+  await upload(Buffer.from(text));
+  await expect(page.locator('#saved-title')).toContainText('Imported file · The Cloud Post');
+  await page.locator('#last').click();
+  for(const invalid of [Buffer.alloc(262145),Buffer.from([255]),Buffer.from('{"version":3}')]){
+    await upload(invalid);
+    await expect(page.locator('#save-status')).toContainText('Import failed');
+    await expect(page.locator('#saved-step')).toContainText('Step 5 of 5');
+  }
+  page.once('dialog',d=>d.dismiss());
+  await page.locator('#restore').click();
+  await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+  page.once('dialog',d=>d.accept());
+  await page.locator('#restore').press('Enter');
+  await expect(page.locator('#world-title')).toHaveText('The Cloud Post');
+  expect(await slot()).toBe(initial);
+  await page.locator('#undo').click();
+  await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+  check.finish();
+});
+
+test('a full multilingual journal can travel even when world JSON is too large',async({page,context})=>{
+  const check=await prepare({page,context});
+  const world=validateWorld({
+    title:'<img src=x>',
+    variables:[4,4,2,2,2,2].map((n,i)=>({
+      id:'f'.repeat(39)+i,values:Array.from({length:n},(_,j)=>'水'.repeat(39)+j)
+    })),
+    outcome:{label:'Result',values:['雲'.repeat(40),'yes']},settings:{maxLiterals:1}
+  });
+  const data={format:'unasked-discovery',version:2,world,observations:Array.from({length:256},(_,i)=>[255-i,0])};
+  await page.locator('.discovery summary').click();
+  await page.locator('#discovery-file').setInputFiles({name:'full.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  await expect(page.locator('#saved-title')).toContainText('<img src=x>');
+  await expect(page.locator('#saved-title img')).toHaveCount(0);
+  await page.locator('#last').click();
+  page.once('dialog',d=>d.accept());
+  await page.locator('#restore').click();
+  await expect(page.locator('#world-size')).toBeVisible();
+  await expect(page.locator('#evidence-count')).toContainText('256 observations');
+  const text=await exported(page,'#export-discovery');
+  expect(Buffer.byteLength(text)).toBeLessThan(262144);
+  expect(JSON.parse(text)).toEqual(data);
+  await page.locator('#save').click();
+  await page.locator('#replay').click();
+  await expect(page.locator('#saved-step')).toContainText('Step 0 of 256');
+  check.finish();
+});

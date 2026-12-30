@@ -35,10 +35,47 @@ test('nested groups and negation', () => {
 
 test('reject stale, malformed and oversized discoveries', () => {
   const good = JSON.parse(pack(SAMPLES[0].world));
-  for (const value of [null, {}, { ...good, version: 2 }, { ...good, world: {} },
+  for (const value of [null, {}, { ...good, version: 3 }, { ...good, world: {} },
     { ...good, world: { ...good.world, examples: [{}] } }, { ...good, extra: 'x' }]) {
     assert.throws(() => unpack(JSON.stringify(value)));
   }
   assert.throws(() => unpack('🌱'.repeat(70000)), /256 KiB/);
   assert.throws(() => prefix(good.world, -1));
+});
+
+test('compact discovery fits even when expanded JSON exceeds the browser cap', () => {
+  for (const char of ['水','\u0001']) {
+    const base = validateWorld({
+      title: char.repeat(80), description: char.repeat(500),
+      variables: [4,4,2,2,2,2].map((length,i)=>({
+        id:'a'.repeat(39)+i, label: char.repeat(80),
+        values:Array.from({length},(_,j)=>char.repeat(39)+j)
+      })),
+      outcome:{label:char.repeat(80),values:[char.repeat(40),'other']},
+      settings:{maxLiterals:1},
+    });
+    const examples = rows(base).reverse().map(({input})=>({input,outcome:base.outcome.values[0]}));
+    const world = {...base, examples};
+    assert.ok(Buffer.byteLength(JSON.stringify(world))>262144);
+    const compact = pack(world);
+    assert.ok(Buffer.byteLength(compact)<262144);
+    assert.deepEqual(unpack(compact), world);
+    assert.deepEqual(unpack(compact.padEnd(compact.length+262144-Buffer.byteLength(compact))), world);
+    assert.throws(()=>unpack(compact.padEnd(compact.length+262145-Buffer.byteLength(compact))));
+  }
+});
+
+test('v1 migration preserves repeated and conflicting observations in order', () => {
+  const w = validateWorld(SAMPLES[0].world);
+  w.examples.push(w.examples[0], {...w.examples[0],outcome:'Sleeps'});
+  const old = JSON.stringify({format:'unasked-discovery',version:1,world:w});
+  assert.deepEqual(unpack(pack(unpack(old))), w);
+});
+
+test('compact tuples reject coercion, extra data and out-of-range values', () => {
+  const valid = JSON.parse(pack(SAMPLES[0].world));
+  for (const observations of [Array(257).fill([0,0]), [[12,1]], [['0',1]], [[-1,0]],
+    [[0.5,0]], [[0,'1']], [[0,2]], [[0,0,1]], [null], {}, [[0,false]]]) {
+    assert.throws(()=>unpack(JSON.stringify({...valid,observations})));
+  }
 });

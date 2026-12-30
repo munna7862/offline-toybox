@@ -54,10 +54,15 @@
       <form id="add-form"><label for="row-select">Record another example</label><div class="record-row"><select id="row-select" aria-describedby="impact"></select><select id="outcome-select" aria-describedby="outcome-guide" required aria-label="Observed outcome"></select><button type="submit" id="add-answer">Record</button></div><div id="impact" role="status" aria-atomic="true" hidden></div><p id="outcome-guide" class="helper">Only a deliberate edit or explicit record changes the world.</p></form>
       <details class="discovery">
         <summary>Save and replay a discovery</summary>
-        <p>One local slot in this browser, up to 256 KiB. Saves the current world and observations in order, excluding two-person choices, drafts and undo history. Export JSON for a portable copy.</p>
+        <p>One local slot in this browser, up to 256 KiB. Saves the current world and observations in order, excluding two-person choices, drafts and undo history. Export a compact discovery for a portable copy. Importing previews a file without replacing this slot.</p>
         <div class="toolbar"><button id="save" type="button">Save discovery</button>
           <button id="replay" type="button">Preview saved discovery</button>
           <button id="forget" class="quiet" type="button">Delete save</button></div>
+        <div class="toolbar">
+          <button type="button" id="export-discovery">Export current discovery</button>
+          <button type="button" id="import-discovery">Import discovery for preview</button>
+          <input id="discovery-file" type="file" accept=".json,application/json" hidden>
+        </div>
         <p id="save-status" role="status"></p>
         <div id="preview" hidden>
           <h3 id="saved-title"></h3>
@@ -68,6 +73,7 @@
             <button id="restore" type="button">Restore through this step</button></div>
         </div>
       </details>
+      <p id="world-size" hidden>World JSON exceeds the browser import limit. Use Save and replay → Export current discovery for a reloadable copy.</p>
       <div class="toolbar exports"><button type="button" id="export-json" class="quiet">World JSON</button><button type="button" id="export-csv" class="quiet">Decision table CSV</button><button type="button" id="export-md" class="quiet">Markdown</button></div>
       <p class="helper">Exported CSV contains user-entered labels. Review formula risk before opening in a spreadsheet.</p>
     </section>

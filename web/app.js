@@ -132,6 +132,7 @@ function renderEvidence() {
   selectOutcome();
 }
 function renderWorld() {
+  $('world-size').hidden = new TextEncoder().encode(JSON.stringify(session.world,null,2)+'\n').length <= MAX_IMPORT_BYTES;
   $('world-title').textContent = worldTitle();
   $('world-description').textContent = session.world.description || 'Explore which rules fit the labelled examples in this finite world.';
   $('undo').disabled=!session.undoable;
@@ -333,6 +334,7 @@ $('inspect-journal').addEventListener('click', () => {
 });
 $('why-row').addEventListener('change', () => { if (result?.question) explain(result); });
 
+const previewGate = new Latest();
 let saved = null;
 let step = 0;
 function closePreview() {
@@ -342,13 +344,14 @@ function closePreview() {
   $('saved-step').textContent = '';
 }
 function preview(count) {
+  previewGate.next();
   const focused = document.activeElement;
   step = count;
   const entry = saved.examples[count - 1];
   const observation = entry ? saved.variables.map(v => v.label + ': ' + entry.input[v.id]).join(' · ') +
     ' → ' + entry.outcome : 'No observations yet.';
   $('preview').hidden = false;
-  $('saved-title').textContent = saved.title || 'An unnamed world';
+  $('saved-title').textContent = previewSource + ' · ' + (saved.title || 'An unnamed world');
   $('saved-step').textContent = 'Step ' + count + ' of ' + saved.examples.length + ' · ' + observation;
   $('back').disabled = !count;
   $('forward').disabled = $('last').disabled = count === saved.examples.length;
@@ -357,9 +360,9 @@ function preview(count) {
 }
 function slotAction(id, action) {
   $(id).addEventListener('click', () => {
+    previewGate.next();
     try { action(); }
     catch {
-      closePreview();
       $('save-status').textContent = 'Cannot access this discovery. Check browser storage, version and the 256 KiB limit. Your current world is unchanged.';
     }
   });
@@ -378,13 +381,14 @@ slotAction('forget', () => {
   $('save-status').textContent = 'Local slot cleared.';
 });
 slotAction('replay', () => {
-  closePreview();
   const text = localStorage.getItem(SLOT);
   if (text === null) {
+    closePreview();
     $('save-status').textContent = 'No saved discovery here.';
     return;
   }
   saved = unpack(text);
+  previewSource = 'Local slot';
   preview(0);
   $('save-status').textContent = 'Read-only preview. Restore to analyze the observations through a step.';
 });
@@ -392,6 +396,7 @@ $('back').addEventListener('click', () => preview(step - 1));
 $('forward').addEventListener('click', () => preview(step + 1));
 $('last').addEventListener('click', () => preview(saved.examples.length));
 $('restore').addEventListener('click', () => {
+  previewGate.next();
   if (!saved || !confirm('Replace the active world with this preview? Undo can return to your current world.')) return;
   const next = prefix(saved, step);
   mutate(() => {
@@ -404,4 +409,35 @@ $('restore').addEventListener('click', () => {
     $('save-status').textContent = 'Restored step ' + step + '. The saved copy is unchanged.';
     return true;
   }, true);
+});
+
+let previewSource = '';
+$('export-discovery').addEventListener('click', () => {
+  try {
+    download('unasked-discovery.json', pack(session.world), 'application/json');
+    $('save-status').textContent = 'Compact copy requested for the active world.';
+  } catch {
+    $('save-status').textContent = 'Cannot export this discovery. The active world is unchanged.';
+  }
+});
+$('import-discovery').addEventListener('click', () => $('discovery-file').click());
+$('discovery-file').addEventListener('change', async () => {
+  const id = previewGate.next();
+  const file = $('discovery-file').files?.[0];
+  $('discovery-file').value = '';
+  if (!file) return;
+  try {
+    if (file.size > MAX_IMPORT_BYTES) throw new Error('Oversized discovery');
+    const bytes = await file.arrayBuffer();
+    if (!previewGate.isCurrent(id)) return;
+    const text = new TextDecoder('utf-8', { fatal:true }).decode(bytes);
+    saved = unpack(text);
+    previewSource = 'Imported file';
+    preview(0);
+    $('save-status').textContent = 'File preview only. Jump to end and restore to open the full journal.';
+  } catch {
+    if (previewGate.isCurrent(id)) {
+      $('save-status').textContent = 'Import failed. Choose a valid UTF-8 discovery file up to 256 KiB. No changes made.';
+    }
+  }
 });

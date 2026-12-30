@@ -235,3 +235,13 @@ be the smallest such set.
   what your examples have not decided yet.
 - Not for real decisions about people (credit, jobs, health, law). Sample worlds are
   fictional.
+
+## Browser discovery backups
+
+The local slot and **Export current discovery** use `unasked-discovery` version 2. This is separate from the engine and CLI world schema. A backup is a UTF-8 JSON object up to 256 KiB with exactly four fields:
+
+- `format` is the string `unasked-discovery` and `version` is the number 2.
+- `world` is a validated world with an empty `examples` list.
+- `observations` is an ordered list of up to 256 pairs of integers, each `[row, outcomeIndex]`. The zero-based row follows the embedded variable and value order. The outcome index is 0 or 1 in the embedded outcome list.
+
+Repeats and contradictory observations retain their order so a restored journal exposes the same conflicts as the original. The decoder validates the domain and bounds before reconstructing labels, then validates the complete world again. The older three-field version 1 format with observations in `world.examples` is still readable. Neither format includes unsubmitted edits, private choices, executable rules, search results or undo state.
