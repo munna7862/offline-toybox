@@ -209,6 +209,63 @@ async function draftSmoke(browser) {
   await session.ctx.close();
 }
 
+async function focusSmoke(browser) {
+  const session = await setup(browser, true);
+  const { page } = session;
+  const active = () => page.evaluate(() => document.activeElement.id || document.activeElement.dataset.focusKey);
+  const click = name => keyboard(exactButton(page, name));
+  // A navigation control stays focused until its own action disables it.
+  await click('Step');
+  assert.equal(await active(), 'step');
+  await click('Next frame');
+  assert.equal(await active(), 'previous', 'last frame keeps focus in comic controls');
+  await page.keyboard.press('Enter');
+  assert.equal(await active(), 'previous', 'previous remains focused at interior frame');
+  await page.keyboard.press('Enter');
+  assert.equal(await active(), 'next-frame', 'first boundary keeps focus in comic controls');
+  await page.keyboard.press('Enter');
+  assert.equal(await active(), 'next-frame', 'next remains focused at interior frame');
+  await page.keyboard.press('Enter');
+  assert.equal(await active(), 'previous');
+  assert.equal(await page.locator('#frames li').count(), 2);
+
+  await seat(page, 'ilse', 'Main lane', 0);
+  await seat(page, 'bram', 'Main lane', 1);
+  await click('Undo seating');
+  assert.equal(await active(), 'undo', 'multi-step undo keeps focus');
+  await page.keyboard.press('Enter');
+  assert.equal(await active(), 'bench-0-0', 'last undo returns to first bench');
+  await page.keyboard.press('Tab');
+  assert.equal(await active(), 'bench-0-1', 'keyboard can continue through the board');
+
+  await seat(page, 'ilse', 'Main lane', 0);
+  await click('Clear benches');
+  assert.equal(await active(), 'bench-0-0');
+  await seat(page, 'ilse', 'Main lane', 0);
+  await click('Grandma Ilse');
+  await click('Return selected villager to square');
+  assert.equal(await active(), 'card-ilse');
+  await bench(page, 'Main lane', 0).waitFor();
+
+  // Programmatic activation of an action must not steal unrelated focus.
+  await seat(page, 'ilse', 'Main lane', 0);
+  await exactButton(page, 'Grandma Ilse').focus();
+  await page.locator('#reset').evaluate(el => el.click());
+  assert.equal(await active(), 'card-ilse');
+
+  await click('Save seating draft');
+  await click('Replace saved draft');
+  await click('Cancel draft action');
+  assert.equal(await active(), 'draft-save');
+  await click('Forget saved draft');
+  await click('Cancel draft action');
+  assert.equal(await active(), 'draft-forget');
+  assert.equal(await page.locator('#draft-cancel').isVisible(), false);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assertLocal(session);
+  await session.ctx.close();
+}
+
 async function main() {
   const executablePath = process.env.WHISPER_CHROMIUM_PATH || undefined;
   const browser = await chromium.launch({ executablePath, headless: true });
@@ -307,6 +364,7 @@ async function main() {
     assertLocal(desktop);
     await desktop.ctx.close();
 
+    await focusSmoke(browser);
     await draftSmoke(browser);
 
     const mobile = await setup(browser, true);
@@ -329,7 +387,7 @@ async function main() {
     assert(await mobile.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     assertLocal(mobile);
     await mobile.ctx.close();
-    console.log('Whisper Lane file:// smoke: keyboard, touch, all seven street wins, failure comic, stepping, undo, fork, explicit drafts, stale tabs, storage failures, and zero network requests passed.');
+    console.log('Whisper Lane file:// smoke: keyboard, touch, all seven street wins, failure comic, stepping, undo, fork, explicit drafts, stale tabs, storage failures, keyboard boundary focus, and zero network requests passed.');
   } finally {
     await browser.close();
   }

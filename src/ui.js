@@ -64,9 +64,9 @@
     if (!draftPending) return;
     const oldAction = draftPending;
     draftPending = null;
-    const restore = document.activeElement === $('draft-cancel');
+    const focused = actionFocus('draft-cancel');
     updateDraftControls();
-    if (restore) $(oldAction === 'save' ? 'draft-save' : 'draft-forget').focus({ preventScroll: true });
+    recoverActionFocus(focused, $(oldAction === 'save' ? 'draft-save' : 'draft-forget'), $('draft-title'));
     draftMessage(message || 'Draft action cancelled. ' + draftDescription(draftKind));
   }
   function changeDraft(action) {
@@ -274,6 +274,29 @@
     const item = Array.from(document.querySelectorAll('[data-focus-key]')).find((el) => el.dataset.focusKey === key);
     if (item && !item.disabled && document.activeElement !== item) item.focus({ preventScroll: true });
   }
+  // A focused button can disable or hide itself during the action. Capture
+  // ownership before DOM changes, and recover only that lost focus. Do not
+  // redirect another focused control (including a programmatic click).
+  function actionFocus(id) {
+    const control = $(id);
+    return document.activeElement === control ? control : null;
+  }
+  function available(el) {
+    return el && el.isConnected && !el.disabled && !el.closest('[hidden]');
+  }
+  function recoverActionFocus(control, preferred, heading) {
+    if (!control || available(control)) return;
+    const active = document.activeElement;
+    if (active !== control && active !== document.body && active !== document.documentElement) return;
+    if (available(preferred)) preferred.focus();
+    else if (available(heading)) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }
+  function firstBench() {
+    return $('lanes').querySelector('button.bench');
+  }
   function renderStreets() {
     const key = document.activeElement?.dataset.focusKey;
     const entries = levels.map((level, i) => {
@@ -431,34 +454,47 @@
     if (!result) result = E.run(current(), plan);
     reveal(visibleFrames + 1);
   });
-  $('previous').addEventListener('click', () => reveal(visibleFrames - 1));
-  $('next-frame').addEventListener('click', () => reveal(visibleFrames + 1));
+  function moveFrame(id, delta, other) {
+    const focused = actionFocus(id);
+    reveal(visibleFrames + delta);
+    recoverActionFocus(focused, $(other), $('comic-title'));
+  }
+  $('previous').addEventListener('click', () => moveFrame('previous', -1, 'next-frame'));
+  $('next-frame').addEventListener('click', () => moveFrame('next-frame', 1, 'previous'));
   $('next-street').addEventListener('click', () => loadStreet(levelIndex + 1, true));
   $('undo').addEventListener('click', () => {
     if (!history.length) return;
+    const focused = actionFocus('undo');
     plan = history.pop();
     selected = null;
     clearComic();
     render();
+    recoverActionFocus(focused, firstBench(), $('bench-title'));
     announce('Last seating change undone.');
   });
   $('reset').addEventListener('click', () => {
+    const focused = actionFocus('reset');
     remember();
     plan = E.emptyPlan(current());
     selected = null;
     clearComic();
     render();
+    recoverActionFocus(focused, firstBench(), $('bench-title'));
     announce('Benches cleared.');
   });
   $('return').addEventListener('click', () => {
     const pos = selected && where(plan, selected);
     if (!pos) return;
+    const focused = actionFocus('return');
+    const returned = selected;
     remember();
     seats(plan, pos.lane)[pos.bench] = null;
     const name = Q.byId[selected].villager;
     selected = null;
     clearComic();
     render();
+    const card = Array.from($('cards').children).find(el => el.dataset.focusKey === 'card-' + returned);
+    recoverActionFocus(focused, card, $('cards-title'));
     announce(name + ' returned to the square.');
   });
   loadStreet(readProgress(), false);
