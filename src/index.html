@@ -64,7 +64,13 @@
 <div class="row"><button id="book-undo">Undo Nightbook</button><button id="book-redo">Redo Nightbook</button>
 <button id="book-export">Export Nightbook</button><button id="book-import">Import Nightbook</button>
 <input type="file" id="book-file" accept=".json,application/json" hidden></div>
-<p id="storage" role="status"></p></div>
+<p id="storage" role="status"></p>
+<div id="book-recovery" hidden>
+<p class="hint">Nightbook autosave is paused. Export Nightbook above to keep this tab’s library and arrangement before choosing. The editor sky is separate.</p>
+<div class="row"><button id="use-book-stored" aria-describedby="storage book-confirmation">Open stored Nightbook</button><button id="use-book-editor" aria-describedby="storage book-confirmation">Save this Nightbook instead</button></div>
+</div>
+<div class="row"><button id="confirm-book-import" aria-describedby="book-confirmation" hidden>Confirm Nightbook import</button><button id="cancel-book-action" hidden>Cancel Nightbook action</button></div>
+<p class="hint" id="book-confirmation" role="status"></p></div>
 </section><p id="status" role="status" aria-live="polite">Ready. Play to hear the first light.</p></main>
 <footer>Made for curiosity. No network, accounts or samples. Local saves depend on browser storage.</footer>
 <script>/* CORE */</script><script>/* APP */</script></body></html>

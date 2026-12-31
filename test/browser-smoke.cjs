@@ -82,7 +82,9 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await upload(Buffer.alloc(131073));await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("too large"));
   await upload(Buffer.from(json));await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Unsupported Nightbook"));
   assert.equal(await page.locator("#sections option").count(),1);
-  page.once("dialog",d=>d.accept());await upload(book);
+  await upload(book);await page.locator("#confirm-book-import").waitFor();
+  assert.equal(await page.locator("#sections option").count(),1);
+  await page.locator("#confirm-book-import").press("Enter");
   await page.waitForFunction(()=>document.querySelectorAll("#sections option").length===2);
   await page.reload();
   assert.equal(await page.locator("#sections option").count(),2);
@@ -207,6 +209,123 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   assert.equal(await editor(a),"107");assert.equal(JSON.parse(await raw(b)).tempo,108);
   assert.equal(await a.locator("#cancel-recovery").isVisible(),false);
   await cross.close();
+  // Two file:// tabs use blank-sky metadata only. The former native
+  // replacement and import dialogs could hide a newer tab's write.
+  const books=await browser.newContext({viewport:{width:360,height:720},acceptDownloads:true});
+  await books.setOffline(true);
+  const one=await books.newPage(),two=await books.newPage(),bookKey="afterglow-nightbook-v1";
+  for(const p of [one,two]){
+    p.on("pageerror",e=>errors.push(e.message));p.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+    p.on("dialog",d=>{errors.push("Unexpected native Nightbook dialog");d.dismiss();});
+  }
+  await one.goto(page.url());await one.locator("#blank").click();
+  const capture=async(p,name)=>{await p.locator("#sky-name").fill(name);await p.locator("#capture").press("Enter");};
+  const names=async p=>p.locator("#skies option").evaluateAll(opts=>opts.filter(o=>o.value!=="-1").map(o=>o.textContent.split(" · ")[1]));
+  const bookRaw=()=>two.evaluate(k=>localStorage.getItem(k),bookKey);
+  const storedNames=async()=>JSON.parse(await bookRaw()).skies.map(s=>s.name);
+  const exportBook=async p=>{
+    const next=p.waitForEvent("download");await p.locator("#book-export").press("Enter");
+    return JSON.parse(await fs.promises.readFile(await (await next).path(),"utf8"));
+  };
+  await capture(one,"First");await two.goto(page.url());
+  await capture(two,"Second");await one.locator("#book-recovery").waitFor();
+  await capture(one,"Third");await capture(one,"Local fourth");
+  const local=["First","Third","Local fourth"];
+  assert.deepEqual(await names(one),local);
+  assert.deepEqual(await storedNames(),["First","Second"]);
+  assert.deepEqual((await exportBook(one)).skies.map(s=>s.name),local);
+  assert.equal(await one.locator("#sky-recovery").isVisible(),false);
+  const beginBook=async id=>{
+    const before=await bookRaw(),current=await names(one);
+    await one.locator("#"+id).press("Enter");
+    assert.equal(await bookRaw(),before);assert.deepEqual(await names(one),current);
+    assert.match(await one.locator("#"+id).innerText(),/^Confirm/);
+    assert(await one.locator("#cancel-book-action").isVisible());
+    assert(await one.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  };
+  const refuseBook=async(id,expected)=>{
+    await one.locator("#"+id).press("Enter");
+    assert.equal(await bookRaw(),expected);
+    assert.deepEqual(await names(one),local);
+    assert.match(await one.locator("#book-confirmation").innerText(),/changed during recovery/);
+    assert(await one.locator("#book-recovery").isVisible());
+    assert.equal(await one.locator("#cancel-book-action").isVisible(),false);
+  };
+  await beginBook("use-book-editor");await capture(two,"Fourth");
+  await refuseBook("use-book-editor",await bookRaw());
+  await beginBook("use-book-stored");await capture(two,"Fifth");
+  const latestBook=await bookRaw();await refuseBook("use-book-stored",latestBook);
+  await beginBook("use-book-stored");await two.evaluate(k=>localStorage.removeItem(k),bookKey);
+  await refuseBook("use-book-stored",null);
+  await beginBook("use-book-editor");await two.evaluate(({k,v})=>localStorage.setItem(k,v),{k:bookKey,v:latestBook});
+  await refuseBook("use-book-editor",latestBook);
+  await beginBook("use-book-editor");await one.locator("#cancel-book-action").press("Enter");
+  assert(await one.locator("#use-book-editor").evaluate(el=>el===document.activeElement));
+  assert.equal(await bookRaw(),latestBook);
+  await beginBook("use-book-stored");await one.locator("#use-book-stored").press("Enter");
+  assert.equal(await bookRaw(),latestBook);assert.deepEqual(await names(one),["First","Second","Fourth","Fifth"]);
+  assert.equal(await one.locator("#book-recovery").isVisible(),false);
+  assert(await one.locator("#book-export").evaluate(el=>el===document.activeElement));
+  await one.locator("#book-undo").press("Enter");
+  assert.deepEqual(await storedNames(),local);
+  assert.equal(await one.locator(".dot").count(),0);
+  await two.reload();
+  const localBook=JSON.parse(await bookRaw());
+  const imported={...localBook,skies:[{...localBook.skies[0],name:"Imported"}]};
+  const uploadBook=async()=>{
+    await one.locator("#book-import").focus();
+    await one.locator("#book-file").setInputFiles({name:"blank-nightbook.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(imported))});
+  };
+  // Deterministically delay a real File read; focus moved to the independent
+  // editor while the read awaits must not be stolen on confirmation.
+  await one.evaluate(()=>{
+    const read=File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer=async function(){
+      const bytes=await read.call(this);
+      return new Promise(resolve=>{window.finishBookRead=()=>resolve(bytes);});
+    };
+    window.restoreBookRead=()=>{File.prototype.arrayBuffer=read;};
+  });
+  await uploadBook();await one.waitForFunction(()=>typeof window.finishBookRead==="function");
+  await one.locator("#tempo").focus();
+  await one.evaluate(()=>{window.finishBookRead();window.restoreBookRead();});
+  await one.locator("#confirm-book-import").waitFor();
+  assert(await one.locator("#tempo").evaluate(el=>el===document.activeElement));
+  await one.locator("#cancel-book-action").press("Enter");
+  await uploadBook();await one.locator("#confirm-book-import").waitFor();
+  assert(await one.locator("#confirm-book-import").evaluate(el=>el===document.activeElement));
+  assert.deepEqual(await names(one),local);
+  await one.locator("#cancel-book-action").press("Enter");
+  assert(await one.locator("#book-import").evaluate(el=>el===document.activeElement));
+  await uploadBook();await one.locator("#confirm-book-import").waitFor();
+  await capture(two,"Newer");
+  const importRemote=await bookRaw();await one.locator("#confirm-book-import").press("Enter");
+  assert.equal(await bookRaw(),importRemote);assert.deepEqual(await names(one),["Imported"]);
+  assert.match(await one.locator("#storage").innerText(),/Autosave paused/);
+  assert.deepEqual((await exportBook(one)).skies.map(s=>s.name),["Imported"]);
+  await one.locator("#book-undo").press("Enter");
+  assert.deepEqual(await names(one),local);
+  assert.equal(await bookRaw(),importRemote);
+  await uploadBook();await one.locator("#confirm-book-import").waitFor();
+  await capture(one,"Local final");
+  assert.equal(await one.locator("#confirm-book-import").isVisible(),false);
+  await beginBook("use-book-editor");await one.locator("#use-book-editor").press("Enter");
+  const final=[...local,"Local final"];
+  assert.deepEqual(await storedNames(),final);
+  assert.equal(await one.locator("#book-recovery").isVisible(),false);
+  await two.evaluate(k=>localStorage.setItem(k,"{"),bookKey);
+  await one.locator("#book-recovery").waitFor();
+  await one.locator("#use-book-stored").press("Enter");
+  assert.match(await one.locator("#storage").innerText(),/invalid/);assert.equal(await bookRaw(),"{");
+  await beginBook("use-book-editor");
+  await one.evaluate(k=>{
+    const get=Storage.prototype.getItem;Storage.prototype.getItem=function(key){if(key===k)throw Error("blocked");return get.call(this,key);};
+  },bookKey);
+  await one.locator("#use-book-editor").press("Enter");
+  assert.equal(await bookRaw(),"{");assert.match(await one.locator("#storage").innerText(),/memory only/);
+  assert.deepEqual(await names(one),final);
+  assert.equal(await one.locator("#cancel-book-action").isVisible(),false);
+  await books.close();
   const touch=await browser.newPage({hasTouch:true,viewport:{width:360,height:720}});
   await touch.context().setOffline(true);
   touch.on("pageerror",e=>errors.push(e.message));touch.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
@@ -226,6 +345,13 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   assert(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await touch.locator("#cancel-recovery").tap();assert.equal(await touch.locator("#cancel-recovery").isVisible(),false);
   assert.equal(await touch.evaluate(()=>localStorage.getItem("afterglow-atlas-v1")),'{"version":2}');
+  await touch.evaluate(()=>localStorage.setItem("afterglow-nightbook-v1","{"));
+  await touch.reload();await touch.locator("#book-recovery").waitFor();
+  await touch.locator("#use-book-editor").tap();
+  assert(await touch.locator("#cancel-book-action").isVisible());
+  assert(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await touch.locator("#cancel-book-action").tap();
+  assert.equal(await touch.evaluate(()=>localStorage.getItem("afterglow-nightbook-v1")),"{");
   await touch.addInitScript(()=>Object.defineProperty(window,"localStorage",{get(){throw Error("denied");}}));
   await touch.reload();await touch.locator("#blank").tap();
   assert.match(await touch.locator("#sky-warning").textContent(),/unavailable/);

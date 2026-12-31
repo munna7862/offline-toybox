@@ -4,7 +4,10 @@ const A=window.Atlas, $=id=>document.getElementById(id), key="afterglow-atlas-v1
 let song=A.preset("First light"),selected="",history=[],step=0,playing=false,timer=null,ctx=null,master=null,voices=new Set(),run=0;
 const bookKey="afterglow-nightbook-v1";
 let book=A.emptyBook(),past=[],future=[],redo=[],tick=0,revision=0,bookRevision=0;
-let skyWarning="",bookWarning="",bookSource=null;
+let skyWarning="",bookWarning="",bookSource=null,bookPending=null;
+const readBook=()=>localStorage.getItem(bookKey)??null;
+const staleBookMessage="Stored Nightbook changed or was removed. Autosave paused. This tab keeps its library and arrangement.";
+const blockedBookMessage="Nightbook changes are in memory only. Autosave paused. Check browser storage or export Nightbook.";
 const readSky=()=>localStorage.getItem(key)??null;
 const staleMessage="The stored sky changed or was removed. Autosave paused. This tab keeps its own edits.";
 let skySource, recoveryPending=null;
@@ -116,35 +119,119 @@ window.addEventListener?.("storage", event=>{
   storageNotice();
 });
 try {
-  bookSource=localStorage.getItem(bookKey)??null;
+  bookSource=readBook();
   if(bookSource!==null) book=A.parseBook(bookSource);
-} catch { bookWarning="Saved Nightbook unavailable or invalid. Export includes only the current in-memory copy."; }
+} catch { bookWarning="Saved Nightbook unavailable or invalid. Autosave paused. Export includes only the current in-memory copy."; }
 function storageNotice(){
   if($("storage").textContent!==bookWarning)$("storage").textContent=bookWarning;
+  $("book-recovery").hidden=!bookWarning;
   $("sky-recovery").hidden=!skyWarning;
   if($("sky-warning").textContent!==skyWarning)$("sky-warning").textContent=skyWarning;
 }
 function saveBook(){
   try {
-    const current=localStorage.getItem(bookKey)??null;
-    if(current!==bookSource || bookWarning){
-      if(!window.confirm("Nightbook storage changed or was unavailable. Replace the stored Nightbook with your current library and arrangement?")){
-        bookWarning="Changes are in memory only. Export Nightbook for a backup.";
-        storageNotice();
-        return;
-      }
-    }
-    if((localStorage.getItem(bookKey)??null)!==current){
-      bookWarning="Nightbook changed again. Changes are in memory only. Export Nightbook for a backup.";
-      storageNotice();return;
-    }
+    if(bookWarning)return false;
+    if(readBook()!==bookSource){bookWarning=staleBookMessage;return false;}
     const text=JSON.stringify(book);
     localStorage.setItem(bookKey,text);
     bookSource=text;
-    bookWarning="";
-  } catch { bookWarning="Nightbook changes are in memory only. Export a backup."; }
-  storageNotice();
+    return true;
+  } catch {bookWarning=blockedBookMessage;return false;}
+  finally{storageNotice();}
 }
+function bookActions(){
+  $("use-book-editor").textContent=bookPending?.action==="use-book-editor"?"Confirm Nightbook replacement":"Save this Nightbook instead";
+  $("use-book-stored").textContent=bookPending?.action==="use-book-stored"?"Confirm opening stored Nightbook":"Open stored Nightbook";
+  $("confirm-book-import").hidden=bookPending?.action!=="import";
+  $("cancel-book-action").hidden=!bookPending;
+}
+function cancelBookAction(message=""){
+  if(!bookPending)return;
+  const action=bookPending.action;
+  const restoreFocus=[ $("cancel-book-action"),$("confirm-book-import") ].includes(document.activeElement);
+  bookPending=null;
+  bookActions();
+  $("book-confirmation").textContent=message;
+  if(restoreFocus)$(action==="import"?"book-import":action).focus();
+}
+function beginBookAction(pending,message){
+  bookPending=pending;
+  bookActions();
+  $("book-confirmation").textContent=message;
+}
+function finishBookRecovery(message){
+  storageNotice();
+  $("book-export").focus();
+  announce(message);
+}
+function commitBookRecovery(pending){
+  cancelBookAction();
+  if(bookRevision!==pending.revision){
+    $("book-confirmation").textContent="Nightbook changed. Recovery cancelled. Choose an action again.";
+    return;
+  }
+  // Recheck in a separate user event, not after a blocking native dialog.
+  // localStorage offers no atomic compare-and-set; simultaneous writes may race.
+  if(readBook()!==pending.raw){
+    bookWarning=staleBookMessage;
+    storageNotice();
+    $("book-confirmation").textContent="Stored Nightbook changed during recovery. Nothing was recovered. Choose an action again.";
+    return;
+  }
+  if(pending.action==="use-book-editor"){
+    localStorage.setItem(bookKey,pending.text);
+    bookSource=pending.text;
+    bookWarning="";
+    bookRevision++;
+    finishBookRecovery("Nightbook saved. Autosave resumed.");
+  }else{
+    bookSource=pending.raw;bookWarning="";
+    past.push(book);if(past.length>40)past.shift();
+    future=[];
+    applyBook(pending.next,0,0,false);
+    finishBookRecovery("Stored Nightbook opened. Autosave resumed.");
+  }
+}
+function recoverBook(action){
+  try{
+    if(bookPending?.action===action)return commitBookRecovery(bookPending);
+    cancelBookAction();
+    $("book-confirmation").textContent="";
+    const ticket=++bookRevision;
+    const raw=readBook();
+    if(action==="use-book-stored"&&raw===null){
+      bookWarning="No stored Nightbook found. Library and arrangement unchanged. Autosave paused.";
+      return storageNotice();
+    }
+    beginBookAction({action,raw,revision:ticket,...(action==="use-book-editor"?{text:JSON.stringify(book)}:{next:A.parseBook(raw)})},
+      action==="use-book-editor"
+      ?"Confirm saving this Nightbook instead, or cancel. This overwrites even an unreadable stored Nightbook."
+      :"Confirm opening the stored Nightbook, or cancel. Undo restores your current library and arrangement and writes them to storage.");
+  }catch{
+    cancelBookAction();
+    bookWarning=action==="use-book-editor"?blockedBookMessage:"Stored Nightbook unavailable or invalid. Library and arrangement unchanged. Autosave paused.";
+    storageNotice();
+  }
+}
+$("use-book-editor").onclick=()=>recoverBook("use-book-editor");
+$("use-book-stored").onclick=()=>recoverBook("use-book-stored");
+$("cancel-book-action").onclick=()=>cancelBookAction("Action cancelled. Nothing was changed.");
+$("confirm-book-import").onclick=()=>{
+  const pending=bookPending;
+  if(pending?.action!=="import")return;
+  cancelBookAction();
+  if(bookRevision!==pending.revision){
+    $("book-confirmation").textContent="Nightbook changed. Import cancelled. Choose a file again.";
+    return;
+  }
+  changeBook(b=>Object.assign(b,pending.next),"Nightbook imported.",0,0);
+};
+window.addEventListener?.("storage",event=>{
+  if(event.key!==null&&event.key!==bookKey)return;
+  try{if(readBook()!==bookSource)bookWarning=staleBookMessage;}
+  catch{bookWarning=blockedBookMessage;}
+  storageNotice();
+});
 function selection(id){
   const select=$(id);
   return select.selectedIndex<0 || select.value==="" ? -1 : Number(select.value);
@@ -186,13 +273,14 @@ function drawBook(sky,section){
   fill("sections",book.sections,section);
   controls();
 }
-function applyBook(next,sky,section){
+function applyBook(next,sky,section,persistChanges=true){
+  cancelBookAction("Nightbook changed. Action cancelled.");
   book=next;
   bookRevision++;
   if(!book.sections.length)$("mode").value="sky";
   drawBook(sky,section);
   resetTransport();
-  saveBook();
+  if(persistChanges)saveBook();
 }
 function changeBook(update,message,sky=selection("skies"),section=selection("sections")){
   try{
@@ -465,14 +553,21 @@ function download(value,name){
 $("save").onclick=()=>{download(song,"afterglow-atlas.json");announce("Constellation exported.");};
 $("book-export").onclick=()=>{download(book,"nightbook.json");announce("Nightbook exported.");};
 $("open").onclick=()=>$("file").click();
-$("book-import").onclick=()=>$("book-file").click();
+$("book-import").onclick=()=>{
+  cancelBookAction("Import selection started. Action cancelled.");
+  bookRevision++;
+  $("book-file").click();
+};
 function importer(id,isBook){
   const input=$(id);
   input.onchange=async()=>{
     const file=input.files[0];input.value="";
     if(!file)return;
-    if(!isBook)cancelRecovery("Import started. Recovery cancelled.");
+    if(isBook)cancelBookAction("Import started. Action cancelled.");
+    else cancelRecovery("Import started. Recovery cancelled.");
     const ticket=isBook?++bookRevision:++revision;
+    const importFocus=document.activeElement;
+    const pickerFocus=el=>[input,$("book-import"),document.body,document.documentElement].includes(el);
     const current=()=>ticket===(isBook?bookRevision:revision);
     if(file.size>(isBook?A.MAX_BOOK_BYTES:30000)){announce("File too large.");return;}
     try{
@@ -480,8 +575,11 @@ function importer(id,isBook){
       if(!current())return;
       if(isBook){
         const next=A.parseBook(text);
-        if(!window.confirm("Replace the whole library and arrangement? You can undo this change."))return;
-        changeBook(b=>Object.assign(b,next),"Nightbook imported.",0,0);
+        beginBookAction({action:"import",revision:ticket,next},
+          "Confirm replacing the whole library and arrangement, or cancel. You can undo this change. Export Nightbook first to keep a backup.");
+        // A slow read must not pull focus away from a different control
+        // the person has started using while the file was loading.
+        if(pickerFocus(importFocus)&&pickerFocus(document.activeElement))$("confirm-book-import").focus();
       }else{
         const next=A.parse(text);
         edit(()=>next,"Constellation imported.");
