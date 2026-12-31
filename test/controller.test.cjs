@@ -115,16 +115,58 @@ test("confirmed recovery invalidates older import reads",async()=>{
  let finish;
  g("file").files=[{size:100,arrayBuffer:()=>new Promise(resolve=>{finish=resolve;})}];
  const pending=g("file").onchange();
- g("use-editor").click();
+ g("use-editor").click();g("use-editor").click();
  finish(Buffer.from(JSON.stringify(A.seeded("test"))));await pending;
  assert.equal(t.song().stars.length,0);
  assert.equal(g("sky-recovery").hidden,true);
 });
-test("storage changing during confirmation prevents replacement",()=>{
- const t=setup("{",()=>{t.storage.set("afterglow-atlas-v1","newer");return true;});
- t.get("use-editor").click();
- assert.equal(t.storage.get("afterglow-atlas-v1"),"newer");
- assert.equal(t.get("sky-recovery").hidden,false);
+test("storage changing between explicit recovery clicks prevents replacement",()=>{
+ const t=setup("{"),g=t.get,key="afterglow-atlas-v1";
+ g("blank").click();
+ g("use-editor").click();
+ assert.equal(t.storage.get(key),"{");
+ assert.equal(g("use-editor").textContent,"Confirm editor replacement");
+ t.storage.set(key,"newer");
+ g("use-editor").click();
+ assert.equal(t.storage.get(key),"newer");
+ assert.equal(g("sky-recovery").hidden,false);
+ assert.equal(g("cancel-recovery").hidden,true);
+ assert.match(g("recovery-confirmation").textContent,/changed during recovery/);
+});
+test("opening a stored sky rechecks raw storage and does not change undo until confirmed",()=>{
+ const key="afterglow-atlas-v1",t=setup("{"),g=t.get;
+ g("blank").click();
+ const first=JSON.stringify({...A.empty(),tempo:101}),newer=JSON.stringify({...A.empty(),tempo:103});
+ t.storage.set(key,first);
+ g("use-stored").click();
+ assert.equal(g("use-stored").textContent,"Confirm opening stored sky");
+ t.storage.set(key,newer);
+ g("use-stored").click();
+ assert.equal(t.storage.get(key),newer);
+ assert.equal(Number(g("tempo").value),92);
+ assert.equal(g("sky-recovery").hidden,false);
+ g("use-stored").click();g("cancel-recovery").click();
+ assert.equal(Number(g("tempo").value),92);
+ g("use-stored").click();g("use-stored").click();
+ assert.equal(Number(g("tempo").value),103);
+ assert.equal(g("sky-recovery").hidden,true);
+ g("undo").click();
+ assert.equal(Number(g("tempo").value),92);
+ assert.equal(t.song().tempo,92);
+ assert.equal(t.song().stars.length,0);
+});
+test("an editor edit or new editor import cancels pending recovery",async()=>{
+ const t=setup("{"),g=t.get,key="afterglow-atlas-v1";
+ g("blank").click();
+ g("use-editor").click();
+ g("tempo").value="101";g("tempo").onchange();
+ assert.equal(g("use-editor").textContent,"Save this editor instead");
+ assert.equal(t.storage.get(key),"{");
+ g("use-editor").click();
+ g("file").files=[{size:100,arrayBuffer:async()=>Buffer.from(JSON.stringify({...A.empty(),tempo:102}))}];await g("file").onchange();
+ assert.equal(g("use-editor").textContent,"Save this editor instead");
+ assert.equal(t.storage.get(key),"{");
+ assert.equal(Number(g("tempo").value),102);
 });
 
 test("section monitor follows actual notes and echoes and cues silently",async()=>{

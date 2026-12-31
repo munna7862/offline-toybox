@@ -31,7 +31,7 @@ Tap a column or use Left, Right, Home and End to explore, then Enter or Space to
 
 ### If the editor pauses autosave
 
-Opening an unreadable or newer-format save, a storage failure, or another tab changing or deleting the stored sky pauses editor autosave. You can keep editing in memory. Before closing the tab, **Export JSON** to keep that work. **Open stored sky** validates the current stored copy before replacing the editor and is undoable. **Save this editor instead** explicitly overwrites storage after confirmation. Each successful choice resumes autosave. An edit or undo after recovery also writes to storage.
+Opening an unreadable or newer-format save, a storage failure, or another tab changing or deleting the stored sky pauses editor autosave. You can keep editing in memory. Before closing the tab, **Export JSON** to keep that work. **Open stored sky** validates the current stored copy before replacing the editor and is undoable. **Save this editor instead** explicitly overwrites storage. Both recovery choices require a second explicit activation, with Cancel available. If the stored sky changes between those activations, recovery is refused and your editor and undo history remain unchanged. Editing or starting an editor import cancels pending recovery. Each successful choice resumes autosave. An edit or undo after recovery also writes to storage.
 
 Each write checks the last observed copy. Browser storage does not provide an atomic compare-and-swap, so truly simultaneous writes may still race. Avoid editing the same file in two tabs. Nightbook keeps its own storage and backup controls.
 

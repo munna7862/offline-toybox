@@ -103,10 +103,11 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await page.locator("#load").click();
   assert.equal(await stored(),blank);
   await page.locator("#sky-recovery").waitFor();
-  page.once("dialog",d=>d.dismiss());
   await page.locator("#use-editor").press("Enter");
   assert.equal(await stored(),blank);
-  page.once("dialog",d=>d.accept());
+  await page.locator("#cancel-recovery").press("Enter");
+  assert(await page.locator("#use-editor").evaluate(el=>el===document.activeElement));
+  await page.locator("#use-stored").press("Enter");
   await page.locator("#use-stored").press("Enter");
   assert.equal(await page.locator(".dot").count(),0);
   assert(await page.evaluate(()=>document.activeElement.classList.contains("cell")));
@@ -115,7 +116,8 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await other.evaluate(()=>localStorage.removeItem("afterglow-atlas-v1"));
   await page.locator("#blank").click();
   assert.equal(await stored(),null);
-  page.once("dialog",d=>d.accept());
+  await page.locator("#use-editor").press("Enter");
+  assert.equal(await stored(),null);
   await page.locator("#use-editor").press("Enter");
   assert.equal(await stored(),blank);
   await other.close();
@@ -125,7 +127,7 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await page.locator("#use-stored").click();
   assert.match(await page.locator("#sky-warning").textContent(),/invalid/);
   await page.locator(".cell").first().click();
-  page.once("dialog",d=>d.accept());await page.locator("#use-editor").click();
+  await page.locator("#use-editor").click();await page.locator("#use-editor").click();
   assert.equal(JSON.parse(await stored()).stars.length,1);
   await page.evaluate(()=>localStorage.setItem("afterglow-nightbook-v1","{"));
   await page.reload();assert.match(await page.locator("#storage").textContent(),/invalid/);
@@ -133,6 +135,78 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw Error("quota");};});
   await page.locator("#blank").click();assert.match(await page.locator("#sky-warning").textContent(),/memory only/);
   await page.locator("#undo").click();assert.equal(await page.locator(".dot").count(),1);
+  // Recovery regression: both tabs stay silent and modify only blank-sky
+  // metadata. A new local value while confirmation is pending must win.
+  const cross=await browser.newContext({viewport:{width:360,height:720}});
+  await cross.setOffline(true);
+  const a=await cross.newPage(),b=await cross.newPage();
+  for(const p of [a,b]){
+    p.on("pageerror",e=>errors.push(e.message));p.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+  }
+  await a.goto(page.url());await a.locator("#blank").click();await b.goto(page.url());
+  const blankSky=await b.evaluate(()=>JSON.parse(localStorage.getItem("afterglow-atlas-v1")));
+  const raw=p=>p.evaluate(()=>localStorage.getItem("afterglow-atlas-v1"));
+  const tempo=(p,n)=>p.locator("#tempo").evaluate((el,value)=>{el.value=String(value);el.dispatchEvent(new Event("change"));},n);
+  const editor=p=>p.locator("#tempo").inputValue();
+  const write=n=>b.evaluate(value=>localStorage.setItem("afterglow-atlas-v1",value),JSON.stringify({...blankSky,tempo:n}));
+  await tempo(b,101);await a.locator("#sky-recovery").waitFor();await tempo(a,102);
+  const begin=async id=>{
+    const before=await raw(b),local=await editor(a);
+    await a.locator("#"+id).press("Enter");
+    assert.equal(await raw(b),before);assert.equal(await editor(a),local);
+    assert.match(await a.locator("#"+id).innerText(),/^Confirm/);
+    assert(await a.locator("#cancel-recovery").isVisible());
+    assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  };
+  const refuse=async(id,expected)=>{
+    await a.locator("#"+id).press("Enter");
+    assert.equal(await raw(b),expected);
+    assert.equal(await editor(a),"102");
+    assert.match(await a.locator("#recovery-confirmation").innerText(),/changed during recovery/);
+    assert(await a.locator("#sky-recovery").isVisible());
+    assert.equal(await a.locator("#cancel-recovery").isVisible(),false);
+    assert.equal(await a.locator(".dot").count(),0);
+  };
+  await begin("use-editor");await tempo(b,103);await refuse("use-editor",await raw(b));
+  await begin("use-stored");await tempo(b,104);await refuse("use-stored",await raw(b));
+  await begin("use-stored");await b.evaluate(()=>localStorage.removeItem("afterglow-atlas-v1"));await refuse("use-stored",null);
+  await begin("use-editor");await write(105);await refuse("use-editor",await raw(b));
+
+  // The failed attempts did not add undo/redo history or resume autosave.
+  const latest=await raw(b);
+  await a.locator("#undo").click();assert.equal(await editor(a),String(blankSky.tempo));
+  await a.locator("#redo").click();assert.equal(await editor(a),"102");
+  assert.equal(await raw(b),latest);
+  await begin("use-stored");
+  await a.locator("#cancel-recovery").press("Enter");
+  assert(await a.locator("#use-stored").evaluate(el=>el===document.activeElement));
+  assert.equal(await editor(a),"102");assert.equal(await raw(b),latest);
+  await begin("use-stored");await a.locator("#use-stored").press("Enter");
+  assert.equal(await editor(a),"105");assert.equal(await raw(b),latest);
+  assert.equal(await a.locator("#sky-recovery").isVisible(),false);
+  assert(await a.evaluate(()=>document.activeElement.classList.contains("cell")));
+  await a.locator("#undo").click();assert.equal(await editor(a),"102");
+  assert.equal(JSON.parse(await raw(b)).tempo,102);
+
+  // A changed editor cancels any pending replacement. An unchanged explicit
+  // replacement works; blocked second reads leave both copies intact.
+  await write(106);await a.locator("#sky-recovery").waitFor();
+  await begin("use-editor");await tempo(a,107);
+  assert.equal(await a.locator("#cancel-recovery").isVisible(),false);
+  assert.equal(JSON.parse(await raw(b)).tempo,106);
+  await begin("use-editor");await a.locator("#use-editor").press("Enter");
+  assert.equal(JSON.parse(await raw(b)).tempo,107);
+  assert.equal(await a.locator("#sky-recovery").isVisible(),false);
+  await write(108);await a.locator("#sky-recovery").waitFor();
+  await begin("use-editor");
+  await a.evaluate(()=>{const get=Storage.prototype.getItem;Storage.prototype.getItem=function(k){
+    if(k==="afterglow-atlas-v1")throw Error("blocked");return get.call(this,k);
+  };});
+  await a.locator("#use-editor").press("Enter");
+  assert.match(await a.locator("#sky-warning").innerText(),/memory only/);
+  assert.equal(await editor(a),"107");assert.equal(JSON.parse(await raw(b)).tempo,108);
+  assert.equal(await a.locator("#cancel-recovery").isVisible(),false);
+  await cross.close();
   const touch=await browser.newPage({hasTouch:true,viewport:{width:360,height:720}});
   await touch.context().setOffline(true);
   touch.on("pageerror",e=>errors.push(e.message));touch.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
@@ -146,11 +220,17 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await touch.locator("#step").tap();await touch.locator("#step").tap();
   assert.equal(await touch.locator("#beats button").first().getAttribute("aria-current"),"step");
   assert(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await touch.evaluate(()=>localStorage.setItem("afterglow-atlas-v1",'{"version":2}'));
+  await touch.reload();await touch.locator("#blank").tap();
+  await touch.locator("#use-editor").tap();assert(await touch.locator("#cancel-recovery").isVisible());
+  assert(await touch.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await touch.locator("#cancel-recovery").tap();assert.equal(await touch.locator("#cancel-recovery").isVisible(),false);
+  assert.equal(await touch.evaluate(()=>localStorage.getItem("afterglow-atlas-v1")),'{"version":2}');
   await touch.addInitScript(()=>Object.defineProperty(window,"localStorage",{get(){throw Error("denied");}}));
   await touch.reload();await touch.locator("#blank").tap();
   assert.match(await touch.locator("#sky-warning").textContent(),/unavailable/);
   await touch.close();
   assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
-  console.log("PASS: offline file, editing, playback controls, export/import, undo, persistence, responsive width; no page errors or network requests.");
+  console.log("PASS: offline file, editing, playback controls, export/import, undo, persistence, responsive width, recovery races/cancel/blocked storage; no page errors or network requests.");
  } finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

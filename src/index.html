@@ -7,7 +7,8 @@
 <h2 id="recovery-title">Keep your sky safe</h2>
 <p role="status" id="sky-warning"></p>
 <p class="hint">Export JSON below to keep a copy of this editor before choosing. Nightbook is separate.</p>
-<div class="row"><button id="use-stored">Open stored sky</button><button id="use-editor">Save this editor instead</button></div>
+<div class="row"><button id="use-stored" aria-describedby="sky-warning recovery-confirmation">Open stored sky</button><button id="use-editor" aria-describedby="sky-warning recovery-confirmation">Save this editor instead</button><button id="cancel-recovery" hidden>Cancel recovery</button></div>
+<p class="hint" id="recovery-confirmation" role="status"></p>
 </section>
 <section class="panel transport" aria-label="Playback">
 <label>Listen to<select id="mode"><option value="sky">Editor sky</option><option id="arrange-option" value="arrangement">Arrangement</option></select></label>

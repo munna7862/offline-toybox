@@ -7,7 +7,7 @@ let book=A.emptyBook(),past=[],future=[],redo=[],tick=0,revision=0,bookRevision=
 let skyWarning="",bookWarning="",bookSource=null;
 const readSky=()=>localStorage.getItem(key)??null;
 const staleMessage="The stored sky changed or was removed. Autosave paused. This tab keeps its own edits.";
-let skySource;
+let skySource, recoveryPending=null;
 try {
   const raw=readSky();
   if(raw!==null) song=A.parse(raw);
@@ -15,17 +15,10 @@ try {
 } catch {
   skyWarning="Saved sky unavailable or invalid. Editing starts from First light. Autosave paused.";
 }
-function persist(force=false){
+function persist(){
   try{
-    if(!force && skyWarning)return false;
-    const current=readSky();
-    if(force){
-      if(!window.confirm("Save this editor sky in place of any stored sky? This overwrites even an unreadable copy."))return false;
-      if(readSky()!==current){
-        skyWarning=staleMessage;
-        return false;
-      }
-    }else if(current!==skySource){
+    if(skyWarning)return false;
+    if(readSky()!==skySource){
       skyWarning=staleMessage;
       return false;
     }
@@ -39,41 +32,81 @@ function persist(force=false){
     return false;
   }finally{storageNotice();}
 }
+function recoveryControls(){
+  $("use-editor").textContent=recoveryPending?.action==="use-editor"?"Confirm editor replacement":"Save this editor instead";
+  $("use-stored").textContent=recoveryPending?.action==="use-stored"?"Confirm opening stored sky":"Open stored sky";
+  $("cancel-recovery").hidden=!recoveryPending;
+}
+function cancelRecovery(message=""){
+  if(!recoveryPending)return;
+  const action=recoveryPending.action;
+  const restoreFocus=document.activeElement===$("cancel-recovery");
+  recoveryPending=null;
+  recoveryControls();
+  $("recovery-confirmation").textContent=message;
+  if(restoreFocus)$(action).focus();
+}
 function finishRecovery(message){
   storageNotice();
   cells[focusCell].focus();
   announce(message);
 }
-$("use-editor").onclick=()=>{
-  if(persist(true)){
+function commitRecovery(pending){
+  cancelRecovery();
+  if(revision!==pending.revision){
+    $("recovery-confirmation").textContent="The editor changed. Recovery cancelled. Choose an action again.";
+    return;
+  }
+  // Read in a separate user-event turn, not immediately after a blocking
+  // native confirm. A paused renderer may still see an obsolete slot.
+  // localStorage has no atomic compare-and-set; simultaneous writes may race.
+  if(readSky()!==pending.raw){
+    skyWarning=staleMessage;
+    storageNotice();
+    $("recovery-confirmation").textContent="Stored sky changed during recovery. Nothing was recovered. Choose an action again.";
+    return;
+  }
+  if(pending.action==="use-editor"){
+    localStorage.setItem(key,pending.text);
+    skySource=pending.text;
+    skyWarning="";
     revision++;
     finishRecovery("Editor sky saved. Autosave resumed.");
-  }
-};
-$("use-stored").onclick=()=>{
-  try{
-    const raw=readSky();
-    if(raw===null){
-      skyWarning="No stored sky found. The editor is unchanged and autosave remains paused.";
-      return storageNotice();
-    }
-    const next=A.parse(raw);
-    if(!window.confirm("Open the stored sky and resume autosave? Undo restores your current edits and writes them to storage."))return;
-    if(readSky()!==raw){
-      skyWarning=staleMessage;
-      return storageNotice();
-    }
-    skySource=raw;skyWarning="";
+  }else{
+    skySource=pending.raw;skyWarning="";
     history.push(song);if(history.length>40)history.shift();
-    redo=[];revision++;selected="";song=next;
+    redo=[];revision++;selected="";song=pending.next;
     resetTransport();
     render();
     finishRecovery("Stored sky opened. Autosave resumed.");
+  }
+}
+function recover(action){
+  try{
+    if(recoveryPending?.action===action)return commitRecovery(recoveryPending);
+    cancelRecovery();
+    $("recovery-confirmation").textContent="";
+    const raw=readSky();
+    if(action==="use-stored" && raw===null){
+      skyWarning="No stored sky found. The editor is unchanged and autosave remains paused.";
+      return storageNotice();
+    }
+    recoveryPending={action,raw,revision,...(action==="use-editor"?{text:JSON.stringify(song)}:{next:A.parse(raw)})};
+    recoveryControls();
+    $("recovery-confirmation").textContent=action==="use-editor"
+      ?"Confirm saving this editor instead, or cancel. This overwrites even an unreadable stored sky."
+      :"Confirm opening the stored sky, or cancel. Undo restores your current edits and writes them to storage.";
   }catch{
-    skyWarning="Stored sky unavailable or invalid. Editor unchanged. Autosave paused.";
+    cancelRecovery();
+    skyWarning=action==="use-editor"
+      ?"Editor changes are in memory only. Autosave paused. Check browser storage or export JSON."
+      :"Stored sky unavailable or invalid. Editor unchanged. Autosave paused.";
     storageNotice();
   }
-};
+}
+$("use-editor").onclick=()=>recover("use-editor");
+$("use-stored").onclick=()=>recover("use-stored");
+$("cancel-recovery").onclick=()=>cancelRecovery("Recovery cancelled. Nothing was changed.");
 // Events are only an early warning. Always check again on the write path.
 window.addEventListener?.("storage", event=>{
   if(event.key!==null && event.key!==key)return;
@@ -223,6 +256,7 @@ for(let lane=0;lane<A.LANES;lane++)for(let col=0;col<A.STEPS;col++){
   $("grid").append(b);cells.push(b);
 }
 function setSky(next,msg){
+  cancelRecovery("The editor changed. Recovery cancelled.");
   revision++;
   song=next;
   if(!song.stars.some(s=>s.id===selected))selected="";
@@ -437,6 +471,7 @@ function importer(id,isBook){
   input.onchange=async()=>{
     const file=input.files[0];input.value="";
     if(!file)return;
+    if(!isBook)cancelRecovery("Import started. Recovery cancelled.");
     const ticket=isBook?++bookRevision:++revision;
     const current=()=>ticket===(isBook?bookRevision:revision);
     if(file.size>(isBook?A.MAX_BOOK_BYTES:30000)){announce("File too large.");return;}
