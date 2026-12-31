@@ -1,0 +1,17 @@
+draft "Satin damask"
+note "Blocks of satin beside blocks of sateen. Damask is often woven in a single colour, and then the pattern shows only by how each block catches the light. Two close colours stand in for the light here."
+
+let A = 1..5 * 4
+let B = 6..10 * 4
+
+// Block A weaves satin while block B weaves sateen, and then they change over.
+let up   = satin(5, 2)
+let down = sateen(5, 2)
+
+threading: A B
+tieup:     up + shift(down, 5, 10)
+           down + shift(up, 5, 10)
+treadling: A B
+
+warp: cream
+weft: linen

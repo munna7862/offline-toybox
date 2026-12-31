@@ -1,0 +1,11 @@
+draft "Rosepath"
+note "A point twill with an extra thread on shaft 1 at the turn, treadled the same way it is threaded."
+
+let rose = 1..4 1 4..2
+
+threading: rose
+tieup:     twill(2/2)
+treadling: rose
+
+warp: cream
+weft: madder
