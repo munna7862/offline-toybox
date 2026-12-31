@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { SAMPLES } from '../examples/worlds.js';
+import { SLOT, pack } from '../web/discovery.js';
 import { analyze, answer, validateWorld } from '../src/engine/index.js';
 const source=pathToFileURL(resolve('dist/unasked.html')).href;
 const expectedStatus=(d)=>`${d.survivors.count.toLocaleString('en-US')} ${d.complete?'surviving':'retained surviving'} rule-worlds`;
@@ -125,6 +126,13 @@ test.describe('touch',()=>{
     for(const id of ['save','replay','forward'])await page.locator('#'+id).tap();
     await expect(page.locator('#saved-step')).toContainText('Step 1 of 4');
     await expect(page.locator('#evidence-count')).toContainText('4 observations');
+    await page.locator('#save').tap();
+    await expect(page.locator('#save')).toHaveText('Confirm replacement');
+    await expect(page.locator('#cancel-slot')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await page.locator('#cancel-slot').tap();
+    await expect(page.locator('#cancel-slot')).toBeHidden();
+    await expect(page.locator('#saved-step')).toContainText('Step 1 of 4');
     await page.getByRole('button',{name:'Edit example 4',exact:true}).tap();
     await expect(page.locator('#outcome-select')).toHaveValue('Sleeps');
     await page.locator('#reveal-toggle').tap();
@@ -269,5 +277,132 @@ test('a full multilingual journal can travel even when world JSON is too large',
   await page.locator('#save').click();
   await page.locator('#replay').click();
   await expect(page.locator('#saved-step')).toContainText('Step 0 of 256');
+  check.finish();
+});
+
+
+for (const action of ['save', 'forget']) {
+  test('local slot changes during ' + action + ' confirmation are not overwritten', async ({page,context})=>{
+    const check=await prepare({page,context});
+    const other=await context.newPage();
+    const otherCheck=await prepare({page:other,context});
+    const slot=()=>other.evaluate(key=>localStorage.getItem(key),SLOT);
+    const setSlot=value=>other.evaluate(({key,value})=>value===null
+      ? localStorage.removeItem(key) : localStorage.setItem(key,value),{key:SLOT,value});
+    const control=page.locator('#'+action), cancel=page.locator('#cancel-slot');
+    const confirmAction=async ({mutate,accept=true}={})=>{
+      const before=await slot();
+      await control.press('Enter');
+      await expect(control).toHaveText(action==='save'?'Confirm replacement':'Confirm deletion');
+      await expect(cancel).toBeVisible();
+      expect(await slot()).toBe(before);
+      if(mutate) await mutate();
+      if(accept) await control.press('Enter');
+      else {
+        await cancel.press('Enter');
+        await expect(control).toBeFocused();
+      }
+      await expect(cancel).toBeHidden();
+    };
+
+    await page.locator('.discovery summary').click();
+    await page.locator('#save').click();
+    const initial=await slot(), newer=pack(SAMPLES[1].world);
+    expect(initial).not.toBe(newer);
+    await page.locator('#replay').click();
+    await page.locator('#forward').click();
+    const previewTitle=await page.locator('#saved-title').innerText();
+    const previewStep=await page.locator('#saved-step').innerText();
+
+    await confirmAction({mutate:()=>setSlot(newer)});
+    expect(await slot()).toBe(newer);
+    await expect(page.locator('#save-status')).toContainText('saved discovery changed');
+    await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+    await expect(page.locator('#saved-title')).toHaveText(previewTitle);
+    await expect(page.locator('#saved-step')).toHaveText(previewStep);
+
+    await confirmAction({mutate:()=>setSlot(null)});
+    expect(await slot()).toBeNull();
+    await expect(page.locator('#save-status')).toContainText('saved discovery changed');
+    await expect(page.locator('#saved-step')).toHaveText(previewStep);
+
+    if(action==='forget'){
+      await control.click();
+      await expect(cancel).toBeHidden();
+      await expect(control).toHaveText('Delete save');
+      expect(await slot()).toBeNull();
+      await expect(page.locator('#save-status')).toContainText('No saved discovery');
+      await expect(page.locator('#saved-step')).toHaveText(previewStep);
+    }
+
+    // An unchanged malformed record is still only replaced/deleted explicitly.
+    await setSlot('{');
+    await confirmAction({accept:false});
+    expect(await slot()).toBe('{');
+    await expect(page.locator('#saved-step')).toHaveText(previewStep);
+    await confirmAction();
+    expect(await slot()).toBe(action==='save' ? initial : null);
+    await expect(page.locator('#preview')).toBeHidden();
+    await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+    check.finish();otherCheck.finish();
+    await other.close();
+  });
+}
+
+
+test('a save does not overwrite a slot created between null observation and write',async({page,context})=>{
+  const check=await prepare({page,context});
+  await page.locator('.discovery summary').click();
+  const newer=pack(SAMPLES[1].world);
+  // Deterministically interleave another writer immediately after the first
+  // missing-slot read (the no-modal path has no event-loop suspension).
+  await page.evaluate(({key,newer})=>{
+    const get=Storage.prototype.getItem;
+    Storage.prototype.getItem=function(name){
+      const result=get.call(this,name);
+      if(name===key&&result===null){
+        this.setItem(key,newer);
+        Storage.prototype.getItem=get;
+      }
+      return result;
+    };
+  },{key:SLOT,newer});
+  await page.locator('#save').press('Enter');
+  expect(await page.evaluate(key=>localStorage.getItem(key),SLOT)).toBe(newer);
+  await expect(page.locator('#save-status')).toContainText('saved discovery changed');
+  await expect(page.locator('#cancel-slot')).toBeHidden();
+  await expect(page.locator('#world-title')).toHaveText('The Moon Garden');
+  check.finish();
+});
+
+test('changing the active world cancels a pending replacement; blocked confirmation is harmless',async({page,context})=>{
+  const check=await prepare({page,context});
+  await page.locator('.discovery summary').click();
+  await page.locator('#save').click();
+  const initial=await page.evaluate(key=>localStorage.getItem(key),SLOT);
+  await page.locator('#save').click();
+  await expect(page.locator('#save')).toHaveText('Confirm replacement');
+  await page.locator('#sample').selectOption('museum');
+  await expect(page.locator('#cancel-slot')).toBeHidden();
+  await expect(page.locator('#save')).toHaveText('Save discovery');
+  await expect(page.locator('#save-status')).toContainText('Pending save action cancelled');
+  expect(await page.evaluate(key=>localStorage.getItem(key),SLOT)).toBe(initial);
+  await page.locator('#save').click();
+  await expect(page.locator('#save')).toHaveText('Confirm replacement');
+  await page.evaluate(key=>{
+    const get=Storage.prototype.getItem;
+    // Storage becomes inaccessible after the first click.
+    Storage.prototype.getItem=function(name){
+      if(name===key) throw Error('blocked');
+      return get.call(this,name);
+    };
+    window.restoreStorageGetter=()=>{Storage.prototype.getItem=get;};
+  },SLOT);
+  await page.locator('#save').click();
+  await expect(page.locator('#cancel-slot')).toBeHidden();
+  await expect(page.locator('#save-status')).toContainText('Cannot access');
+  await page.evaluate(()=>window.restoreStorageGetter());
+  expect(await page.evaluate(key=>localStorage.getItem(key),SLOT)).toBe(initial);
+  await expect(page.locator('#world-title')).toHaveText('The Midnight Museum');
   check.finish();
 });

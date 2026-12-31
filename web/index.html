@@ -55,9 +55,10 @@
       <details class="discovery">
         <summary>Save and replay a discovery</summary>
         <p>One local slot in this browser, up to 256 KiB. Saves the current world and observations in order, excluding two-person choices, drafts and undo history. Export a compact discovery for a portable copy. Importing previews a file without replacing this slot.</p>
-        <div class="toolbar"><button id="save" type="button">Save discovery</button>
+        <div class="toolbar"><button id="save" type="button" aria-describedby="save-status">Save discovery</button>
           <button id="replay" type="button">Preview saved discovery</button>
-          <button id="forget" class="quiet" type="button">Delete save</button></div>
+          <button id="forget" class="quiet" type="button" aria-describedby="save-status">Delete save</button>
+          <button id="cancel-slot" class="quiet" type="button" hidden>Cancel save action</button></div>
         <div class="toolbar">
           <button type="button" id="export-discovery">Export current discovery</button>
           <button type="button" id="import-discovery">Import discovery for preview</button>

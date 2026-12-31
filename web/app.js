@@ -243,7 +243,7 @@ function beginAnalysis(focus=false) {
   finally{if(url)URL.revokeObjectURL(url);}
 }
 function mutate(fn, focus=false) {
-  try {const changed=fn();if(!changed)return;firstCounts=null;importGate.next();if(editorDirty)$('edit-error').textContent='The world changed while this draft was open. Your unsubmitted JSON is kept; Apply will replace the current world.';renderWorld();beginAnalysis(focus);}
+  try {const changed=fn();if(!changed)return;cancelSlotAction('The active world changed. Pending save action cancelled.');firstCounts=null;importGate.next();if(editorDirty)$('edit-error').textContent='The world changed while this draft was open. Your unsubmitted JSON is kept; Apply will replace the current world.';renderWorld();beginAnalysis(focus);}
   catch(error){setStatus(`Could not change world: ${errorMessage(error)}`);}
 }
 function download(filename,text,mime) {
@@ -337,6 +337,7 @@ $('why-row').addEventListener('change', () => { if (result?.question) explain(re
 const previewGate = new Latest();
 let saved = null;
 let step = 0;
+let pendingSlot = null;
 function closePreview() {
   saved = null;
   $('preview').hidden = true;
@@ -358,29 +359,69 @@ function preview(count) {
   if (focused === $('back') && count === 0) $('forward').focus();
   if ((focused === $('forward') || focused === $('last')) && $('forward').disabled) $('back').focus();
 }
+function showSlotControls() {
+  $('save').textContent = pendingSlot?.action === 'save' ? 'Confirm replacement' : 'Save discovery';
+  $('forget').textContent = pendingSlot?.action === 'forget' ? 'Confirm deletion' : 'Delete save';
+  $('cancel-slot').hidden = !pendingSlot;
+}
+function cancelSlotAction(message) {
+  if (!pendingSlot) return;
+  const action = pendingSlot.action;
+  const restoreFocus = document.activeElement === $('cancel-slot');
+  pendingSlot = null;
+  showSlotControls();
+  if (restoreFocus) $(action).focus();
+  if (message) $('save-status').textContent = message;
+}
 function slotAction(id, action) {
   $(id).addEventListener('click', () => {
     previewGate.next();
     try { action(); }
     catch {
+      cancelSlotAction();
       $('save-status').textContent = 'Cannot access this discovery. Check browser storage, version and the 256 KiB limit. Your current world is unchanged.';
     }
   });
 }
-slotAction('save', () => {
-  const text = pack(session.world);
-  if (localStorage.getItem(SLOT) !== null && !confirm('Replace your saved discovery?')) return;
-  localStorage.setItem(SLOT, text);
+// The two explicit clicks leave time for the browser to process changes
+// from other tabs. Re-read the raw slot before writing or deleting. There
+// is still no atomic compare-and-set in localStorage.
+function commitSlotAction({action, observed, text}) {
+  cancelSlotAction();
+  if (localStorage.getItem(SLOT) !== observed) {
+    $('save-status').textContent = 'The saved discovery changed while this action was pending. Nothing was changed. Preview the local slot or choose your action again.';
+    return;
+  }
+  if (action === 'save') {
+    localStorage.setItem(SLOT, text);
+    $('save-status').textContent = 'Saved locally. Preview to replay from the beginning.';
+  } else {
+    localStorage.removeItem(SLOT);
+    $('save-status').textContent = 'Local slot cleared.';
+  }
   closePreview();
-  $('save-status').textContent = 'Saved locally. Preview to replay from the beginning.';
-});
-slotAction('forget', () => {
-  if (!confirm('Delete the local discovery? This cannot be undone.')) return;
-  localStorage.removeItem(SLOT);
-  closePreview();
-  $('save-status').textContent = 'Local slot cleared.';
-});
+}
+function changeSlot(action) {
+  if (pendingSlot?.action === action) return commitSlotAction(pendingSlot);
+  cancelSlotAction();
+  const observed = localStorage.getItem(SLOT);
+  if (action === 'forget' && observed === null) {
+    $('save-status').textContent = 'No saved discovery to forget.';
+    return;
+  }
+  const operation = {action, observed, text:action === 'save' ? pack(session.world) : undefined};
+  if (observed === null) return commitSlotAction(operation);
+  pendingSlot = operation;
+  showSlotControls();
+  $('save-status').textContent = action === 'save'
+    ? 'Confirm replacing the saved discovery with your current world, or Cancel. This overwrites the old save.'
+    : 'Confirm deleting the saved discovery, or Cancel. This cannot be undone.';
+}
+slotAction('save', () => changeSlot('save'));
+slotAction('forget', () => changeSlot('forget'));
+slotAction('cancel-slot', () => cancelSlotAction('Save action cancelled. Nothing was changed.'));
 slotAction('replay', () => {
+  cancelSlotAction();
   const text = localStorage.getItem(SLOT);
   if (text === null) {
     closePreview();
@@ -397,6 +438,7 @@ $('forward').addEventListener('click', () => preview(step + 1));
 $('last').addEventListener('click', () => preview(saved.examples.length));
 $('restore').addEventListener('click', () => {
   previewGate.next();
+  cancelSlotAction('Save action cancelled. Nothing was changed.');
   if (!saved || !confirm('Replace the active world with this preview? Undo can return to your current world.')) return;
   const next = prefix(saved, step);
   mutate(() => {
@@ -413,6 +455,7 @@ $('restore').addEventListener('click', () => {
 
 let previewSource = '';
 $('export-discovery').addEventListener('click', () => {
+  cancelSlotAction();
   try {
     download('unasked-discovery.json', pack(session.world), 'application/json');
     $('save-status').textContent = 'Compact copy requested for the active world.';
@@ -420,12 +463,16 @@ $('export-discovery').addEventListener('click', () => {
     $('save-status').textContent = 'Cannot export this discovery. The active world is unchanged.';
   }
 });
-$('import-discovery').addEventListener('click', () => $('discovery-file').click());
+$('import-discovery').addEventListener('click', () => {
+  cancelSlotAction('Save action cancelled.');
+  $('discovery-file').click();
+});
 $('discovery-file').addEventListener('change', async () => {
   const id = previewGate.next();
   const file = $('discovery-file').files?.[0];
   $('discovery-file').value = '';
   if (!file) return;
+  cancelSlotAction('Save action cancelled.');
   try {
     if (file.size > MAX_IMPORT_BYTES) throw new Error('Oversized discovery');
     const bytes = await file.arrayBuffer();
