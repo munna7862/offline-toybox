@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark"><title>Afterglow Atlas</title><style>/* CSS */</style></head>
+<body><header><span class="eyebrow">An instrument for the night</span><h1>Afterglow <em>Atlas</em></h1><p>Draw a constellation. Hear it come alive.</p></header>
+<main>
+<section id="sky-recovery" class="panel" hidden aria-labelledby="recovery-title">
+<h2 id="recovery-title">Keep your sky safe</h2>
+<p role="status" id="sky-warning"></p>
+<p class="hint">Export JSON below to keep a copy of this editor before choosing. Nightbook is separate.</p>
+<div class="row"><button id="use-stored" aria-describedby="sky-warning recovery-confirmation">Open stored sky</button><button id="use-editor" aria-describedby="sky-warning recovery-confirmation">Save this editor instead</button><button id="cancel-recovery" hidden>Cancel recovery</button></div>
+<p class="hint" id="recovery-confirmation" role="status"></p>
+</section>
+<section class="panel transport" aria-label="Playback">
+<label>Listen to<select id="mode"><option value="sky">Editor sky</option><option id="arrange-option" value="arrangement">Arrangement</option></select></label>
+<button id="play" class="primary">▶ Play</button><button id="step">Step</button><button id="rewind">Rewind</button>
+<label>Editor tempo <input id="tempo" type="range" min="50" max="160" value="92"><output id="bpm">92 BPM</output></label>
+<label>Editor scale <select id="scale"><option value="dawn">Dawn · major</option><option value="dusk">Dusk · minor</option><option value="moon">Moon · suspended</option></select></label>
+<label>Volume <input id="volume" type="range" min="0" max="100" value="40"></label></section>
+<div class="readout"><span id="now" role="status"></span><progress id="progress" value="0" max="16" aria-label="Playback position"></progress></div>
+<section id="strip" class="panel" aria-labelledby="strip-title" hidden>
+<div class="bar"><h2 id="strip-title">Section monitor</h2><span id="beat-text"></span></div>
+<div class="row"><button id="prev-bar">Previous section</button><button id="next-bar">Next section</button></div>
+<p id="strip-guide" class="hint">● Star · ◇ Echo · High pitches at the top. Arrow left or right to explore. Press Enter or tap to pause and cue a step, then Play or Step to listen.</p>
+<div id="beats" role="group" aria-label="Cue a step in this section" aria-describedby="strip-guide"></div>
+</section>
+<section class="studio"><div class="panel sky-panel">
+<div class="bar"><div><span class="eyebrow">16 steps · 9 pitches</span><h2>Your sky</h2></div><span id="position" >01 / 16</span></div>
+<p class="hint">Tap an empty cell to add a star; tap a star to select it. Higher stars sing higher notes. Use arrow keys within the grid, and Enter or Space to place or select.</p>
+<div class="sky-scroll"><div id="sky" role="group" aria-label="Constellation editor"><svg id="lines" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true"></svg><div id="grid" class="grid"></div></div></div>
+<div class="legend"><span>✦ Star</span><span>⟶ Echo next step</span><span>▌ Playhead</span></div></div>
+<aside class="panel tools"><h2>Shape it</h2><label>Selected star<select id="selected"><option value="">None</option></select></label>
+<div class="row"><label>Step<input id="x" type="number" min="1" max="16" value="1"></label><label>Pitch lane<input id="y" type="number" min="1" max="9" value="5"></label></div>
+<label>Brightness<select id="size"><option value="1">Soft</option><option value="2">Clear</option><option value="3">Bright</option></select></label>
+<div class="row"><button id="add">Add</button><button id="move">Move</button><button id="delete">Delete</button></div>
+<label>Echo to<select id="target"><option value="">Choose another star</option></select></label><button id="link">Toggle echo link</button>
+<ul id="edges" class="edges" aria-label="Echo links"></ul><p class="hint">An arrow plays its destination one step after the source. Echoes never cascade.</p>
+</aside></section>
+<section class="panel library"><div><h2>Nightbook</h2><p class="hint">Start with a melody, or discover a new sky from a seed.</p></div><div class="row"><select id="preset" aria-label="Preset"><option>First light</option><option>Blue hour</option></select><button id="load">Load preset</button><button id="blank">Blank sky</button></div>
+<div class="row"><input id="seed" maxlength="80" placeholder="A word or phrase" aria-label="Constellation seed"><button id="generate">Generate</button></div>
+<div class="row"><button id="undo">Undo</button><button id="redo">Redo</button><button id="save">Export JSON</button><button id="open">Import JSON</button><input id="file" type="file" accept=".json,application/json" hidden></div>
+</section>
+<section class="panel collection" aria-label="Local Nightbook">
+<div>
+<span class="eyebrow">01 · Store</span>
+<h2>Sky library</h2>
+<p class="hint">Keep up to 8 named copies of your editor sky. Opening a copy is undoable.</p>
+<label>Sky name<input type="text" id="sky-name" maxlength="40" placeholder="Name this sky"></label>
+<button id="capture">Save a copy</button>
+<label>Saved skies<select id="skies"></select></label>
+<div class="row"><button id="pick">Open in editor</button><button id="append">Add to arrangement</button><button id="remove-sky">Remove sky</button></div>
+</div>
+<div>
+<span class="eyebrow">02 · Sequence</span>
+<h2>Arrangement</h2>
+<p class="hint">Loop up to 12 independent sections, 16 steps each. The editor stays separate. Echoes stop at section boundaries.</p>
+<label>Section order<select id="sections" size="4"></select></label>
+<div class="row"><button id="earlier">Earlier</button><button id="later">Later</button><button id="remove-section">Remove section</button></div>
+<div class="row"><button id="cue" class="primary">Cue selected section</button><button id="open-section">Open in editor</button></div>
+<p class="hint">Cue pauses at the start of a section. Use Play or Step in the transport above.</p>
+</div>
+<div class="book-files">
+<span class="eyebrow">03 · Nightbook backup</span>
+<p class="hint">Includes the library and arrangement. Export the active editor sky separately with Export JSON.</p>
+<div class="row"><button id="book-undo">Undo Nightbook</button><button id="book-redo">Redo Nightbook</button>
+<button id="book-export">Export Nightbook</button><button id="book-import">Import Nightbook</button>
+<input type="file" id="book-file" accept=".json,application/json" hidden></div>
+<p id="storage" role="status"></p>
+<div id="book-recovery" hidden>
+<p class="hint">Nightbook autosave is paused. Export Nightbook above to keep this tab’s library and arrangement before choosing. The editor sky is separate.</p>
+<div class="row"><button id="use-book-stored" aria-describedby="storage book-confirmation">Open stored Nightbook</button><button id="use-book-editor" aria-describedby="storage book-confirmation">Save this Nightbook instead</button></div>
+</div>
+<div class="row"><button id="confirm-book-import" aria-describedby="book-confirmation" hidden>Confirm Nightbook import</button><button id="cancel-book-action" hidden>Cancel Nightbook action</button></div>
+<p class="hint" id="book-confirmation" role="status"></p></div>
+</section><p id="status" role="status" aria-live="polite">Ready. Play to hear the first light.</p></main>
+<footer>Made for curiosity. No network, accounts or samples. Local saves depend on browser storage.</footer>
+<script>/* CORE */</script><script>/* APP */</script></body></html>
