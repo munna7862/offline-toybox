@@ -2,11 +2,11 @@
   "name": "offline-toybox",
   "version": "1.0.0",
   "private": true,
-  "description": "Three small offline browser toys and the front page that links them.",
+  "description": "Four small offline browser toys and the front page that links them.",
   "license": "MIT",
   "engines": { "node": "^22.0.0 || ^24.0.0" },
   "scripts": {
-    "test": "npm run check --prefix afterglow-atlas && npm run ci --prefix unasked && npm run test:whisper-lane",
+    "test": "npm run check --prefix afterglow-atlas && npm run ci --prefix unasked && npm run test:whisper-lane && npm test --prefix heddle",
     "test:whisper-lane": "cd whisper-lane && node --test",
     "build": "node scripts/build-site.mjs",
     "test:site": "node scripts/site-smoke.cjs"

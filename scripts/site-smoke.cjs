@@ -14,6 +14,7 @@ const toys = [
   ['Afterglow Atlas', '#play'],
   ['Unasked', '#question-heading'],
   ['Whisper Lane', '#street-title'],
+  ['Heddle', '#source'],
 ];
 
 const server = http.createServer((req, res) => {
@@ -25,7 +26,7 @@ const server = http.createServer((req, res) => {
 });
 
 async function visit(browser, home, allowed) {
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
+  for (const viewport of [{ width: 1280, height: 800 }, { width: 800, height: 1000 }, { width: 360, height: 740 }]) {
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
     const problems = [];
@@ -53,7 +54,7 @@ async function visit(browser, home, allowed) {
   try {
     await visit(browser, pathToFileURL(path.join(site, 'index.html')).href, pathToFileURL(site).href);
     await visit(browser, origin + base, origin + base);
-    console.log('Front page and all three toys open from disk and from a web server, on desktop and phone sizes.');
+    console.log('Front page and all four toys open from disk and from a web server, on desktop, tablet and phone sizes.');
   } finally {
     await browser.close();
     server.close();

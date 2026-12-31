@@ -38,6 +38,31 @@ jobs:
         working-directory: whisper-lane
         run: node --test
 
+  heddle:
+    name: Heddle (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [22, 24]
+    defaults:
+      run:
+        working-directory: heddle
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      # Building has to give the same files on every kind of computer.
+      - run: npm run build:check
+
   browser:
     name: Browser tests (Chromium)
     runs-on: ubuntu-latest
@@ -72,3 +97,17 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: whisper-lane
         run: node tools/browser-smoke.cjs
+      - name: Heddle
+        if: ${{ !cancelled() }}
+        working-directory: heddle
+        env:
+          SCREENSHOTS: ${{ runner.temp }}/heddle-screenshots
+        run: |
+          npm ci --ignore-scripts
+          npm run test:browser
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: heddle-screenshots
+          path: ${{ runner.temp }}/heddle-screenshots
+          retention-days: 14

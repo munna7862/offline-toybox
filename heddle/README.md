@@ -35,8 +35,9 @@ loom and comes off it as two separate cloths.
 
 ## Try it in a minute
 
-**In a browser.** Download [`playground/heddle.html`](playground/heddle.html) and
-open it. It is one file, needs no internet, and sends nothing anywhere.
+**In a browser.** [Open it here](https://munna7862.github.io/offline-toybox/heddle/), or download
+[`playground/heddle.html`](playground/heddle.html) and open that. It is one file, needs
+no internet, and sends nothing anywhere.
 
 <img src="docs/images/playground.png" width="800" alt="The playground, with the pattern on the left and the cloth on the right. Heddle warns that this cloth is really two, and colours one red and the other blue.">
 
@@ -44,8 +45,8 @@ open it. It is one file, needs no internet, and sends nothing anywhere.
 nothing to install:
 
 ```
-git clone https://github.com/munna7862/heddle
-cd heddle
+git clone https://github.com/munna7862/offline-toybox
+cd offline-toybox/heddle
 node src/cli.ts check gallery/falls-apart.heddle
 node src/cli.ts show gallery/houndstooth.heddle --view cloth
 node src/cli.ts draw gallery/tartan.heddle --view cloth -o tartan.svg
