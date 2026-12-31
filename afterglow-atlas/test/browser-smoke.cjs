@@ -3,10 +3,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||"playwright");const asse
 const {pathToFileURL}=require("node:url");const path=require("node:path");const fs=require("node:fs");
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined});
+ // Chromium can return old localStorage after a quick reload of a file:// page, which made this test flaky.
+ // So the built file is served to the tests from a made-up https address. It never leaves the browser, and every
+ // other request still counts as a failure. The file:// open is checked first, below.
+ const file=path.resolve("dist/afterglow-atlas.html"),appUrl="https://afterglow.test/";
+ const newContext=browser.newContext.bind(browser);
+ browser.newContext=async options=>{
+  const context=await newContext(options);
+  await context.route(appUrl,route=>route.fulfill({path:file,contentType:"text/html; charset=utf-8"}));
+  return context;
+ };
  try {
   const desktop=await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true});
   const page=await desktop.newPage();
-  const errors=[],network=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+  const errors=[],network=[];page.on("pageerror",e=>errors.push(e.message));page.on("request",r=>{if(/^https?:/.test(r.url())&&r.url()!==appUrl)network.push(r.url());});
   await page.context().setOffline(true);
   await page.addInitScript(()=>{
     window.dispatched=[];
@@ -16,7 +26,9 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
       return start.apply(this,args);
     };
   });
-  await page.goto(pathToFileURL(path.resolve("dist/afterglow-atlas.html")).href);
+  await page.goto(pathToFileURL(file).href);
+  assert.equal(await page.locator(".cell").count(),144);
+  await page.goto(appUrl);
   assert.equal(await page.locator(".cell").count(),144);
   await page.locator("#blank").click();assert.equal(await page.locator(".dot").count(),0);
   await page.locator('[data-step="0"][data-lane="0"]').click();assert.equal(await page.locator(".dot").count(),1);
@@ -97,7 +109,7 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await page.screenshot({path:"/tmp/afterglow-mobile.png"});
   const other=await page.context().newPage();
   other.on("pageerror",e=>errors.push(e.message));
-  other.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+  other.on("request",r=>{if(/^https?:/.test(r.url())&&r.url()!==appUrl)network.push(r.url());});
   await other.goto(page.url());
   const stored=()=>page.evaluate(()=>localStorage.getItem("afterglow-atlas-v1"));
   await other.locator("#blank").click();
@@ -143,7 +155,7 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await cross.setOffline(true);
   const a=await cross.newPage(),b=await cross.newPage();
   for(const p of [a,b]){
-    p.on("pageerror",e=>errors.push(e.message));p.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+    p.on("pageerror",e=>errors.push(e.message));p.on("request",r=>{if(/^https?:/.test(r.url())&&r.url()!==appUrl)network.push(r.url());});
   }
   await a.goto(page.url());await a.locator("#blank").click();await b.goto(page.url());
   const blankSky=await b.evaluate(()=>JSON.parse(localStorage.getItem("afterglow-atlas-v1")));
@@ -215,7 +227,7 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await books.setOffline(true);
   const one=await books.newPage(),two=await books.newPage(),bookKey="afterglow-nightbook-v1";
   for(const p of [one,two]){
-    p.on("pageerror",e=>errors.push(e.message));p.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+    p.on("pageerror",e=>errors.push(e.message));p.on("request",r=>{if(/^https?:/.test(r.url())&&r.url()!==appUrl)network.push(r.url());});
     p.on("dialog",d=>{errors.push("Unexpected native Nightbook dialog");d.dismiss();});
   }
   await one.goto(page.url());await one.locator("#blank").click();
@@ -328,7 +340,7 @@ const {pathToFileURL}=require("node:url");const path=require("node:path");const 
   await books.close();
   const touch=await browser.newPage({hasTouch:true,viewport:{width:360,height:720}});
   await touch.context().setOffline(true);
-  touch.on("pageerror",e=>errors.push(e.message));touch.on("request",r=>{if(/^https?:/.test(r.url()))network.push(r.url());});
+  touch.on("pageerror",e=>errors.push(e.message));touch.on("request",r=>{if(/^https?:/.test(r.url())&&r.url()!==appUrl)network.push(r.url());});
   await touch.goto(page.url());
   await touch.locator("#blank").tap();await touch.locator(".cell").first().tap();
   await touch.locator("#sky-name").fill("Touch");
