@@ -2,13 +2,15 @@
 
 Three small browser toys. They need no account and no server, and they work without internet.
 
+**[Play them now in your browser](https://munna7862.github.io/offline-toybox/)**
+
 | Toy | What you do | Folder |
 |---|---|---|
-| **Afterglow Atlas** | Place stars on a night sky and hear them play as music | [`afterglow-atlas/`](afterglow-atlas) |
-| **Unasked** | Work out a hidden rule by choosing which question to answer next | [`unasked/`](unasked) |
-| **Whisper Lane** | Seat villagers so a rumour gets twisted into the right headline | [`whisper-lane/`](whisper-lane) |
+| **[Afterglow Atlas](https://munna7862.github.io/offline-toybox/afterglow-atlas/)** | Place stars on a night sky and hear them play as music | [`afterglow-atlas/`](afterglow-atlas) |
+| **[Unasked](https://munna7862.github.io/offline-toybox/unasked/)** | Work out a hidden rule by choosing which question to answer next | [`unasked/`](unasked) |
+| **[Whisper Lane](https://munna7862.github.io/offline-toybox/whisper-lane/)** | Seat villagers so a rumour gets twisted into the right headline | [`whisper-lane/`](whisper-lane) |
 
-## Play
+## Play offline
 
 Two of them open straight from a download of this repo: `afterglow-atlas/dist/afterglow-atlas.html` and `whisper-lane/index.html`.
 
