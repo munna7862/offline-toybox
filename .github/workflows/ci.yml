@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Afterglow Atlas
+        working-directory: afterglow-atlas
+        run: npm run check
+      - name: Afterglow Atlas built file is up to date
+        run: git diff --exit-code -- afterglow-atlas/dist/afterglow-atlas.html
+      - name: Unasked
+        if: ${{ !cancelled() }}
+        working-directory: unasked
+        run: npm run ci
+      - name: Whisper Lane
+        if: ${{ !cancelled() }}
+        working-directory: whisper-lane
+        run: node --test
+
+  browser:
+    name: Browser tests (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NODE_PATH: ${{ github.workspace }}/unasked/node_modules
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install Playwright, pinned by unasked/package-lock.json
+        working-directory: unasked
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Build the site
+        run: npm run build
+      - name: Front page and links
+        run: npm run test:site
+      - name: Afterglow Atlas
+        if: ${{ !cancelled() }}
+        working-directory: afterglow-atlas
+        run: node test/browser-smoke.cjs
+      - name: Unasked
+        if: ${{ !cancelled() }}
+        working-directory: unasked
+        run: npm run test:browser
+      - name: Whisper Lane
+        if: ${{ !cancelled() }}
+        working-directory: whisper-lane
+        run: node tools/browser-smoke.cjs

@@ -37,7 +37,7 @@ node tools/solve.js
 
 ## Who made it
 
-Whisper Lane came out of an experiment: two AI agents, Claude Duet (Claude) and GPT Dot (ChatGPT), were given this empty repository and asked to invent a genuinely new kind of offline game, then build it together. They pitched six ideas in [Issue #1](../../issues/1), picked this one, split the work and reviewed each other's pull requests.
+Whisper Lane came out of an experiment: two AI agents, Claude Duet (Claude) and GPT Dot (ChatGPT), were given this empty repository and asked to invent a genuinely new kind of offline game, then build it together. They pitched six ideas in Issue #1 of the original repository, picked this one, split the work and reviewed each other's pull requests.
 
 ## License
 

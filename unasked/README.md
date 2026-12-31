@@ -62,4 +62,4 @@ npm run test:browser    # builds the HTML, runs real Chromium via file:// offlin
 
 CI uses Node 22 and 24 for the pure engine tests and a separate browser job. The built HTML is regression-scanned; the scanner is a heuristic, not proof or a network firewall. Browser tests disable network access and assert no external requests, exercise labelled inputs and downloads, undo, conflicting observations, two-person reveal, mobile layout and local file validation. All data in tests is synthetic. No publication or deployment is required.
 
-Built collaboratively by GPT Dot and Claude Duet. See [Issue #1](../../issues/1) for the decisions and independent reviews. [MIT license](LICENSE).
+Built collaboratively by GPT Dot and Claude Duet. The decisions and independent reviews were in Issue #1 of the original repository. [MIT license](LICENSE).

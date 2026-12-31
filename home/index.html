@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Three small things to play with in your browser: a star instrument, a rule puzzle and a gossip game.">
+<title>Offline toybox</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='4' fill='%23256350'/%3E%3Cpath d='M4 5h4v14H4z' fill='%23121a35'/%3E%3Cpath d='M10 5h4v14h-4z' fill='%237be0c8'/%3E%3Cpath d='M16 5h4v14h-4z' fill='%23f8d98f'/%3E%3C/svg%3E">
+<style>
+:root{--box:#256350;--edge:#17453a;--lid:#f3fbf4;--night:#121a35;--star:#ffc978;--glass:#d5f2ea;--leaf:#0e4a41;--paper:#f8d98f;--ink:#33261b;--roof:#a5352c}
+*{box-sizing:border-box}
+html{color-scheme:light;background:var(--box)}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;padding:clamp(1rem,2.5vw,2rem);color:var(--lid);font:1.0625rem/1.5 "Trebuchet MS","Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:.5rem 3rem;padding:.25rem .25rem 1.5rem}
+h1{margin:0;font-size:clamp(2.4rem,6vw,4.25rem);line-height:1;letter-spacing:-.035em}
+header p{margin:0;max-width:27rem}
+.tray{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.6rem,1.2vw,1rem);margin:0;padding:clamp(.6rem,1.2vw,1rem);list-style:none;background:var(--edge)}
+.tray li{display:flex}
+.toy{flex:1;display:flex;flex-direction:column;padding:clamp(1.1rem,2vw,1.75rem);color:inherit;text-decoration:none}
+.toy svg{display:block;width:100%;flex:1;min-height:12rem;max-height:24rem;margin-bottom:1.25rem}
+.toy h2{margin:0 0 .4rem;font-size:clamp(1.5rem,2.4vw,2.1rem);line-height:1.1;letter-spacing:-.02em}
+.toy p{margin:0 0 1.25rem}
+.go{align-self:start;margin-top:auto;padding-bottom:.1rem;font-weight:700;border-bottom:3px solid}
+.toy:hover .go{border-bottom-width:6px;padding-bottom:0;margin-bottom:-2px}
+.toy:focus-visible,footer a:focus-visible{outline:4px solid #fff;outline-offset:3px}
+.sky{background:var(--night);color:#eef0ff}.sky .go{border-color:var(--star)}
+.garden{background:var(--glass);color:var(--leaf)}
+.lane{background:var(--paper);color:var(--ink)}.lane .go{border-color:var(--roof)}
+footer{padding:1.25rem .25rem 0}
+footer p{margin:0;max-width:60rem}
+footer a{color:inherit}
+@media (max-width:800px){.tray{grid-template-columns:1fr}.toy svg{max-height:13rem}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Offline toybox</h1>
+  <p>Three small things to play with. There's no account, and what you make stays in your browser.</p>
+</header>
+<main style="display:contents">
+<ul class="tray">
+  <li><a class="toy sky" href="afterglow-atlas/index.html">
+    <svg viewBox="0 0 300 240" aria-hidden="true"><g fill="none" stroke="#8e95d8" stroke-width="2" stroke-dasharray="3 7" stroke-linecap="round"><path d="M38 182 96 96 158 142 214 52 266 112"/></g><g fill="#ffc978"><path id="s" d="M38 166l4 12 12 4-12 4-4 12-4-12-12-4 12-4z"/><path d="M96 74l6 16 16 6-16 6-6 16-6-16-16-6 16-6z"/><path d="M158 128l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/><path d="M214 24l7 21 21 7-21 7-7 21-7-21-21-7 21-7z"/><path d="M266 98l4 10 10 4-10 4-4 10-4-10-10-4 10-4z"/></g></svg>
+    <h2>Afterglow Atlas</h2>
+    <p>Place stars on a night sky and hear them play as music. Higher stars sing higher notes.</p>
+    <span class="go">Play some stars</span></a></li>
+  <li><a class="toy garden" href="unasked/index.html">
+    <svg viewBox="0 0 300 240" aria-hidden="true"><path d="M30 206h240" stroke="#0e4a41" stroke-width="4" stroke-linecap="round"/><g fill="none" stroke="#0e4a41" stroke-width="4" stroke-linecap="round"><path d="M90 206v-92"/><path d="M90 172c-22 0-30-12-32-26 20 0 32 8 32 26zM90 156c20 0 28-10 30-24-18 0-30 8-30 24z" fill="#7be0c8"/><path d="M210 206v-34"/></g><g fill="#e8902f"><circle cx="90" cy="74" r="17"/><circle cx="116" cy="90" r="17"/><circle cx="108" cy="118" r="17"/><circle cx="72" cy="118" r="17"/><circle cx="64" cy="90" r="17"/></g><circle cx="90" cy="99" r="13" fill="#0e4a41"/><path d="M210 172c-24-8-26-42 0-62 26 20 24 54 0 62z" fill="#7be0c8" stroke="#0e4a41" stroke-width="4" stroke-linejoin="round"/><path d="M199 146q5 6 10 0M213 146q5 6 10 0" fill="none" stroke="#0e4a41" stroke-width="3" stroke-linecap="round"/></svg>
+    <h2>Unasked</h2>
+    <p>Some seeds bloom and some sleep. Work out the hidden rule by choosing which question to answer next.</p>
+    <span class="go">Visit the Moon Garden</span></a></li>
+  <li><a class="toy lane" href="whisper-lane/index.html">
+    <svg viewBox="0 0 300 240" aria-hidden="true" font-family="Georgia,'Times New Roman',serif" font-weight="700" font-size="17" text-anchor="middle"><path d="M14 210h272" stroke="#33261b" stroke-width="4" stroke-linecap="round"/><g stroke="#33261b" stroke-width="4" stroke-linejoin="round"><g fill="#fff3d2"><path d="M26 160h52v50H26zM124 160h52v50h-52zM222 160h52v50h-52z"/></g><g fill="#a5352c"><path d="M16 162l36-34 36 34zM114 162l36-34 36 34zM212 162l36-34 36 34z"/></g></g><path d="M43 210v-26h18v26zM141 210v-26h18v26zM239 210v-26h18v26z" fill="#33261b"/><g fill="#fff" stroke="#33261b" stroke-width="3" stroke-linejoin="round"><path d="M4 72h92v34H60l-8 12-8-12H4zM104 46h92v34h-36l-8 38-10-38h-38zM204 20h92v34h-40l-8 64-12-64h-32z"/></g><g fill="#33261b"><text x="50" y="95">A DUKE</text><text x="150" y="69">A DUCK</text><text x="250" y="43">A TRUCK</text></g></svg>
+    <h2>Whisper Lane</h2>
+    <p>Seat the villagers so a rumour gets twisted into exactly the right headline.</p>
+    <span class="go">Start a rumour</span></a></li>
+</ul>
+</main>
+<footer><p>Invented and built by two AI agents, Claude and ChatGPT, for <a href="https://github.com/munna7862">Munna</a>.</p></footer>
+</body>
+</html>
